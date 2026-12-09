@@ -1,47 +1,43 @@
-name: Verify the updated Trip Planner candidate
+name: Inspect the Trip Planner OAuth preview
 on:
   push:
     branches: ["codex/verify-mcp-preview-146"]
 permissions: {}
 jobs:
-  start-latest:
+  protocol:
     runs-on: ubuntu-latest
-    permissions:
-      actions: write
-    timeout-minutes: 2
+    timeout-minutes: 3
     steps:
       - uses: actions/github-script@v8
         with:
           script: |
-            const repo=context.repo;
-            const previous=(await github.rest.actions.getWorkflowRun({...repo,run_id:48260859030})).data;
-            const replacement=(await github.rest.actions.getWorkflowRun({...repo,run_id:48265428270})).data;
-            if(previous.head_sha!=="efa9690dbc741565377af98fe2cbfa49fed50340"||replacement.head_sha!=="c4e3c64d338fd61f443ea165eab383cd4200fce6"||previous.event!=="pull_request"||replacement.event!=="pull_request"||previous.head_branch!=="codex/in-chat-oauth-refresh"||replacement.head_branch!==previous.head_branch||replacement.workflow_id!==previous.workflow_id)throw Error("Unexpected PR or workflow");
-            if(previous.status==="in_progress" && ["queued","pending","in_progress"].includes(replacement.status)){
-              await github.rest.actions.cancelWorkflowRun({...repo,run_id:previous.id});
-              console.log("Canceled the superseded PR test run "+previous.id+" in favor of "+replacement.id);
-            }
-  format:
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-    timeout-minutes: 8
-    steps:
-      - uses: actions/checkout@v5
-        with:
-          ref: c4e3c64d338fd61f443ea165eab383cd4200fce6
-          persist-credentials: false
-      - uses: actions/setup-node@v5
-        with:
-          node-version: 24
-      - run: npm ci --ignore-scripts --no-audit --no-fund
-      - uses: actions/github-script@v8
-        with:
-          script: |
-            const fs=require("node:fs");
-            const prettier=require(process.cwd()+"/node_modules/prettier");
-            for(const path of ["src/features/ai/integration.test.ts","src/features/ai/mcp.ts","src/features/ai/mcp-auth.ts","docs/mcp-clients.md","src/features/ai/client-guides.ts"]){
-              const source=fs.readFileSync(path,"utf8");
-              if(!await prettier.check(source,{...await prettier.resolveConfig(path),filepath:path}))throw Error("Format differs in "+path);
-              console.log("Formatted "+path);
+            const base = "https://mcp-preview.therewego.world";
+            const common = {accept:"application/json, text/event-stream","content-type":"application/json"};
+            const health = await fetch(base + "/api/health");
+            const assert=require("node:assert/strict");
+            assert.equal(health.headers.get("x-trip-planner-release"),"c4e3c64d338fd61f443ea165eab383cd4200fce6");
+            console.log("release", health.headers.get("x-trip-planner-release"));
+            const get = await fetch(base+"/mcp", {headers:{accept:"text/event-stream"},redirect:"error",signal:AbortSignal.timeout(10000)});
+            console.log("optional standalone stream",get.status);
+            await get.body?.cancel();
+            assert.equal(get.status,405);
+            assert.equal(get.headers.get("www-authenticate"),null);
+            for (const [method, params] of [
+              ["initialize",{protocolVersion:"2025-06-18",clientInfo:{name:"preview-check",version:"1"},capabilities:{}}],
+              ["notifications/initialized",{}],
+              ["tools/list",{}],
+              ["tools/call",{name:"trip_list",arguments:{}}],
+            ]) {
+              const payload = {jsonrpc:"2.0",method,params};
+              if (!method.startsWith("notifications/")) payload.id = 1;
+              const res=await fetch(base+"/mcp",{method:"POST",headers:common,body:JSON.stringify(payload),redirect:"error",signal:AbortSignal.timeout(15000)});
+              const raw=await res.text();
+              const data=raw?JSON.parse(raw):{};
+              const result=data.result||{};
+              const list=result.tools||[];
+              const trip=list.find(t=>t.name==="trip_list");
+              console.log(JSON.stringify({method,status:res.status,server:result.serverInfo,protocol:result.protocolVersion,error:data.error?.code||data.error,tools:list.length,scheme:trip?.securitySchemes,metaScheme:trip?._meta?.securitySchemes,link:result._meta?.["mcp/www_authenticate"],isError:result.isError}));
+              if (method==="tools/list") assert.deepEqual(trip.securitySchemes,[{type:"oauth2",scopes:["trips:read"]}]);
+              if (method==="tools/call") { assert.equal(result.isError,true); assert.equal(result.structuredContent,undefined); assert.ok(result._meta["mcp/www_authenticate"][0].includes('scope="trips:read"')); }
+              if (res.status>=300 || data.error) core.setFailed("Preview protocol request failed: "+method);
             }
