@@ -13,6 +13,7 @@ import { BookingPriceFields } from "./booking-price-fields";
 import type { ItineraryItemType, TransportMode } from "../types";
 
 export function JourneyEndpointFields({
+  isFlight,
   destination,
   destinationPlace,
   origin,
@@ -23,6 +24,7 @@ export function JourneyEndpointFields({
   setOrigin,
   setOriginPlace,
 }: {
+  isFlight: boolean;
   destination: string;
   destinationPlace: PlaceSnapshot | null;
   origin: string;
@@ -42,7 +44,7 @@ export function JourneyEndpointFields({
         <PlaceAutocomplete
           ariaLabel="From"
           resolutionKey={resolutionKey ? `${resolutionKey}:origin` : undefined}
-          initialQuery={originPlace ? "" : airportPlaceQuery(origin)}
+          initialQuery={originPlace ? "" : isFlight ? airportPlaceQuery(origin) : origin}
           initialOptionsDismissed={Boolean(origin)}
           onQueryChange={(query) => {
             setOriginPlace(null);
@@ -63,7 +65,9 @@ export function JourneyEndpointFields({
         <PlaceAutocomplete
           ariaLabel="To"
           resolutionKey={resolutionKey ? `${resolutionKey}:destination` : undefined}
-          initialQuery={destinationPlace ? "" : airportPlaceQuery(destination)}
+          initialQuery={
+            destinationPlace ? "" : isFlight ? airportPlaceQuery(destination) : destination
+          }
           initialOptionsDismissed={Boolean(destination)}
           onQueryChange={(query) => {
             setDestinationPlace(null);
