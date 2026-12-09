@@ -711,7 +711,7 @@ test("Live collaboration revocation and per-client isolation are rechecked befor
   authorized = independent.authorization;
   access = independent.token.accessToken;
 });
-test("Real MCP transport initializes and calls tools, rejects missing auth, enforces body/batch/rate limits", async () => {
+test("MCP discovery, linking, refresh, revocation and request limits", async () => {
   const request = (body: unknown, token = access) =>
     new Request(config.resource, {
       method: "POST",
@@ -722,24 +722,41 @@ test("Real MCP transport initializes and calls tools, rejects missing auth, enfo
       },
       body: JSON.stringify(body),
     });
-  const denied = await handleMcp(
-    request({ jsonrpc: "2.0", id: 1, method: "tools/list" }, ""),
-    rpc,
-    config,
-  );
+  const call = (name: string, token: string) => {
+    const body = { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: {} } };
+    return handleMcp(request(body, token), rpc, config);
+  };
+  const metadata = `${config.origin}/.well-known/oauth-protected-resource/mcp`;
+  for (const name of ["trip_list", "trip_create"]) {
+    const unlinked = await call(name, "");
+    assert.equal(unlinked.status, 200);
+    const result = value(await unlinked.json()).result;
+    assert.equal(result.isError, true);
+    assert.equal(result.structuredContent, undefined);
+    const challenge = result._meta["mcp/www_authenticate"][0];
+    assert.ok(challenge.includes(`resource_metadata="${metadata}"`));
+    assert.match(challenge, /error_description="/);
+    const scope = name === "trip_list" ? "trips:read" : "trips:write";
+    assert.ok(challenge.includes(`scope="${scope}"`));
+  }
+  const invalid = "expired-or-revoked-access-token";
+  const denied = await call("trip_list", invalid);
   assert.equal(denied.status, 401);
   assert.match(denied.headers.get("www-authenticate")!, /resource_metadata/);
   const initialized = await handleMcp(
-    request({
-      jsonrpc: "2.0",
-      id: 1,
-      method: "initialize",
-      params: {
-        protocolVersion: "2025-03-26",
-        capabilities: {},
-        clientInfo: { name: "integration", version: "1" },
+    request(
+      {
+        jsonrpc: "2.0",
+        id: 1,
+        method: "initialize",
+        params: {
+          protocolVersion: "2025-03-26",
+          capabilities: {},
+          clientInfo: { name: "integration", version: "1" },
+        },
       },
-    }),
+      "",
+    ),
     rpc,
     config,
   );
@@ -748,15 +765,20 @@ test("Real MCP transport initializes and calls tools, rejects missing auth, enfo
   assert.equal(init.result.serverInfo.name, "trip-planner");
   assert.equal(init.result.capabilities.sampling, undefined);
   const listed = await handleMcp(
-    request({ jsonrpc: "2.0", id: 2, method: "tools/list" }),
+    request({ jsonrpc: "2.0", id: 2, method: "tools/list" }, invalid),
     rpc,
     config,
   );
   const tools = value(await listed.json()).result.tools as Array<{
     name: string;
+    _meta: { securitySchemes: { type: string; scopes: string[] }[] };
     annotations: { readOnlyHint: boolean; destructiveHint: boolean };
   }>;
   assert.equal(tools.length, 12);
+  for (const tool of tools) assert.equal(tool._meta.securitySchemes[0].type, "oauth2");
+  assert.deepEqual(tools.find((tool) => tool.name === "trip_list")?._meta.securitySchemes, [
+    { type: "oauth2", scopes: ["trips:read"] },
+  ]);
   for (const name of ["account_get", "trip_list", "trip_get", "idea_search"]) {
     assert.equal(tools.find((tool) => tool.name === name)?.annotations.readOnlyHint, true);
   }
@@ -779,6 +801,35 @@ test("Real MCP transport initializes and calls tools, rejects missing auth, enfo
     assert.equal(tools.find((tool) => tool.name === name)?.annotations.readOnlyHint, false);
     assert.equal(tools.find((tool) => tool.name === name)?.annotations.destructiveHint, true);
   }
+  const linked = await issue(A, ["trips:read"], [tripId], false);
+  assert.equal((await call("trip_list", linked.token.accessToken)).status, 200);
+  await pool.query(
+    "UPDATE app_private.ai_credentials SET expires_at=now()-interval '1 second' WHERE hash=$1",
+    [linked.authorization.hash],
+  );
+  assert.equal((await call("trip_list", linked.token.accessToken)).status, 401);
+  const renewed = await exchange({
+    grant_type: "refresh_token",
+    client_id: clientId,
+    refresh_token: linked.token.refreshToken!,
+  });
+  const afterRefresh = value(await (await call("trip_list", renewed.accessToken)).json()).result;
+  const items = afterRefresh.structuredContent.items as { id: string }[];
+  assert.deepEqual(items.map(({ id }) => id), [tripId]);
+  const renewedAccess = value(await oauth.model.getAccessToken(renewed.accessToken));
+  const revoked = await webA("ai_connections_v1", {
+    action: "revoke",
+    connection_id: renewedAccess.user.connection_id,
+  });
+  assert.equal(revoked.error, null);
+  assert.equal((await call("trip_list", renewed.accessToken)).status, 401);
+  await assert.rejects(
+    exchange({
+      grant_type: "refresh_token",
+      client_id: clientId,
+      refresh_token: renewed.refreshToken!,
+    }),
+  );
   const called = await handleMcp(
     request({
       jsonrpc: "2.0",
