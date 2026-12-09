@@ -97,6 +97,10 @@ jobs:
       ((inputs.run_static && needs.static.result == 'success') ||
       (!inputs.run_static && needs.static.result == 'skipped')) }}
     needs: static
+    permissions:
+      contents: read
+      deployments: read
+      pull-requests: read
     environment: cloudbase-pg-dev
     runs-on: ubuntu-latest
     timeout-minutes: 75
