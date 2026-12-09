@@ -1823,7 +1823,10 @@ test("public UI contracts keep distinct views, a responsive switcher, and the ma
   assert.doesNotMatch(overviewTransport, /onMouseEnter|onFocus=/);
   assert.match(overviewCard, /PublicItemMediaGallery/);
   assert.match(overviewCard, /data-public-item-category=\{t\(category\)\}/);
-  assert.match(overviewCard, /endpointLabel\(item\.flightEndpoint\.role, item\.flightEndpoint\.mode\)/);
+  assert.match(
+    overviewCard,
+    /endpointLabel\(item\.flightEndpoint\.role, item\.flightEndpoint\.mode\)/,
+  );
   assert.doesNotMatch(overviewCard, /\{media\.length\} media/);
   assert.doesNotMatch(overviewCard, /span-wide|public-overview-transport|typeClass === "flight"/);
   assert.doesNotMatch(overview + overviewCard, /PublicTimelineNode|PublicDayJourney/);
