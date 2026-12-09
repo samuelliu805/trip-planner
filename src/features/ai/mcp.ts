@@ -228,6 +228,21 @@ export async function handleMcp(
     const header = request.headers.get("authorization");
     const token = /^Bearer ([A-Za-z0-9._~-]{20,2048})$/i.exec(header ?? "")?.[1];
     const credential = token ? await oauthModel(rpc, config).model.getAccessToken(token) : false;
+    if (
+      !credential &&
+      request.method === "GET" &&
+      request.headers.get("accept")?.includes("text/event-stream")
+    ) {
+      // Standalone SSE is optional. Opening it must not initiate a separate OAuth flow.
+      return new Response(null, {
+        status: 405,
+        headers: {
+          ...privateHeaders,
+          Allow: "POST, OPTIONS",
+          "Access-Control-Allow-Origin": origin ?? "*",
+        },
+      });
+    }
     if (!credential && !canHandleWithoutToken(parsedBody, header !== null)) {
       // A stale bearer must receive an HTTP challenge so the client can refresh and retry.
       return Response.json(

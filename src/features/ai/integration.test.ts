@@ -739,6 +739,14 @@ test("MCP discovery, linking, refresh, revocation and request limits", async () 
     const scope = name === "trip_list" ? "trips:read" : "trips:write";
     assert.ok(challenge.includes(`scope="${scope}"`));
   }
+  const stream = await handleMcp(
+    new Request(config.resource, { headers: { Accept: "text/event-stream" } }),
+    rpc,
+    config,
+  );
+  assert.equal(stream.status, 405);
+  assert.match(stream.headers.get("allow")!, /POST/);
+  assert.equal(stream.headers.get("www-authenticate"), null);
   const invalid = "expired-or-revoked-access-token";
   const denied = await call("trip_list", invalid);
   assert.equal(denied.status, 401);
