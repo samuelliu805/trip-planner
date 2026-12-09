@@ -14,10 +14,14 @@ jobs:
             const base = "https://mcp-preview.therewego.world";
             const common = {accept:"application/json, text/event-stream","content-type":"application/json"};
             const health = await fetch(base + "/api/health");
+            const assert=require("node:assert/strict");
+            assert.equal(health.headers.get("x-trip-planner-release"),"efa9690dbc741565377af98fe2cbfa49fed50340");
             console.log("release", health.headers.get("x-trip-planner-release"));
             const get = await fetch(base+"/mcp", {headers:{accept:"text/event-stream"},redirect:"error",signal:AbortSignal.timeout(10000)});
             console.log("optional standalone stream",get.status);
             await get.body?.cancel();
+            assert.equal(get.status,405);
+            assert.equal(get.headers.get("www-authenticate"),null);
             for (const [method, params] of [
               ["initialize",{protocolVersion:"2025-06-18",clientInfo:{name:"preview-check",version:"1"},capabilities:{}}],
               ["notifications/initialized",{}],
@@ -33,5 +37,7 @@ jobs:
               const list=result.tools||[];
               const trip=list.find(t=>t.name==="trip_list");
               console.log(JSON.stringify({method,status:res.status,server:result.serverInfo,protocol:result.protocolVersion,error:data.error?.code||data.error,tools:list.length,scheme:trip?.securitySchemes,metaScheme:trip?._meta?.securitySchemes,link:result._meta?.["mcp/www_authenticate"],isError:result.isError}));
+              if (method==="tools/list") assert.deepEqual(trip.securitySchemes,[{type:"oauth2",scopes:["trips:read"]}]);
+              if (method==="tools/call") { assert.equal(result.isError,true); assert.equal(result.structuredContent,undefined); assert.ok(result._meta["mcp/www_authenticate"][0].includes('scope="trips:read"')); }
               if (res.status>=300 || data.error) core.setFailed("Preview protocol request failed: "+method);
             }
