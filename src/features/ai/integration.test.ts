@@ -823,7 +823,10 @@ test("MCP discovery, linking, refresh, revocation and request limits", async () 
   });
   const afterRefresh = value(await (await call("trip_list", renewed.accessToken)).json()).result;
   const items = afterRefresh.structuredContent.items as { id: string }[];
-  assert.deepEqual(items.map(({ id }) => id), [tripId]);
+  assert.deepEqual(
+    items.map(({ id }) => id),
+    [tripId],
+  );
   const renewedAccess = value(await oauth.model.getAccessToken(renewed.accessToken));
   const revoked = await webA("ai_connections_v1", {
     action: "revoke",

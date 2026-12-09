@@ -45,6 +45,8 @@ startup_timeout_sec = 30
 
 自定义插件的发布者可在 [ChatGPT Plugins](https://chatgpt.com/plugins) 添加远程 MCP，填写 `https://therewego.world/mcp`，认证选 **OAuth or no authentication**（混合认证），选择动态客户端注册（DCR）。已配置为仅 OAuth 的私人插件需要更新认证模式并刷新工具。初始化和工具目录可在登录前读取；所有行程、收藏和账户工具仍要求 OAuth。具体按钮以客户端版本和工作区权限为准。[官方设置说明](https://developers.openai.com/api/docs/guides/custom-mcp-server)
 
+如果聊天提示找不到 `trip_list`，先打开所选插件的 **Settings → Manage tools**。连接到行程服务的插件会列出 `trip_list` 和 `trip_get`。如果只有 `plan_trip` 和 `export_trip_markdown`，当前选中的是生成和导出行程草稿的应用。请在同一工作区打开用上述 MCP 地址创建的插件，核对工具列表，再在新聊天里用 `@` 选中它。
+
 客户端回归使用独立的测试连接。依次核对首次连接、新聊天、完全退出重开、首次授权超过 15 分钟后再次查询，以及在网站「连接你的 AI」撤销后再次读取。记录应用版本、时间和是否出现授权提示，保留测试行程名和日期作为读取证据。
 
 ## Claude Code
