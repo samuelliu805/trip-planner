@@ -1,4 +1,4 @@
-name: Inspect the Trip Planner OAuth preview
+name: Verify the Trip Planner production release
 on:
   push:
     branches: ["codex/verify-mcp-preview-146"]
@@ -6,17 +6,31 @@ permissions: {}
 jobs:
   protocol:
     runs-on: ubuntu-latest
-    timeout-minutes: 3
+    timeout-minutes: 7
     steps:
       - uses: actions/github-script@v8
         with:
           script: |
-            const base = "https://mcp-preview.therewego.world";
+            const base = "https://therewego.world";
             const common = {accept:"application/json, text/event-stream","content-type":"application/json"};
-            const health = await fetch(base + "/api/health");
+            let health;
+            for (let attempt=0;attempt<20;attempt++) {
+              health=await fetch(base+"/api/health",{cache:"no-store",signal:AbortSignal.timeout(10000)});
+              await health.body?.cancel();
+              if(health.headers.get("x-trip-planner-release")==="f9f83dd494a4b634d0ef2980de95ea9bdbd0ef62")break;
+              await new Promise(resolve=>setTimeout(resolve,12000));
+            }
             const assert=require("node:assert/strict");
-            assert.equal(health.headers.get("x-trip-planner-release"),"c4e3c64d338fd61f443ea165eab383cd4200fce6");
+            assert.equal(health.headers.get("x-trip-planner-release"),"f9f83dd494a4b634d0ef2980de95ea9bdbd0ef62");
             console.log("release", health.headers.get("x-trip-planner-release"));
+            const protectedDoc = await (await fetch(base+"/.well-known/oauth-protected-resource/mcp")).json();
+            assert.equal(protectedDoc.resource,base+"/mcp");
+            assert.ok(protectedDoc.authorization_servers.includes(base));
+            const auth = await (await fetch(base+"/.well-known/oauth-authorization-server")).json();
+            assert.equal(auth.issuer,base);
+            assert.ok(auth.grant_types_supported.includes("refresh_token"));
+            assert.ok(auth.registration_endpoint);
+            console.log("Production issuer, resource, DCR and refresh grant verified");
             const get = await fetch(base+"/mcp", {headers:{accept:"text/event-stream"},redirect:"error",signal:AbortSignal.timeout(10000)});
             console.log("optional standalone stream",get.status);
             await get.body?.cancel();
@@ -37,7 +51,7 @@ jobs:
               const list=result.tools||[];
               const trip=list.find(t=>t.name==="trip_list");
               console.log(JSON.stringify({method,status:res.status,server:result.serverInfo,protocol:result.protocolVersion,error:data.error?.code||data.error,tools:list.length,scheme:trip?.securitySchemes,metaScheme:trip?._meta?.securitySchemes,link:result._meta?.["mcp/www_authenticate"],isError:result.isError}));
-              if (method==="tools/list") assert.deepEqual(trip.securitySchemes,[{type:"oauth2",scopes:["trips:read"]}]);
+              if (method==="tools/list") { assert.deepEqual(trip.securitySchemes,[{type:"oauth2",scopes:["trips:read"]}]); assert.deepEqual(trip.securitySchemes,trip._meta.securitySchemes); assert.ok(list.some(t=>t.name==="trip_get")); for(const t of list) for(const k of ["readOnlyHint","openWorldHint","destructiveHint"])assert.equal(typeof t.annotations?.[k],"boolean"); console.log("production tools", list.map(t=>t.name).join(", ")); }
               if (method==="tools/call") { assert.equal(result.isError,true); assert.equal(result.structuredContent,undefined); assert.ok(result._meta["mcp/www_authenticate"][0].includes('scope="trips:read"')); }
-              if (res.status>=300 || data.error) core.setFailed("Preview protocol request failed: "+method);
+              if (res.status>=300 || data.error) core.setFailed("Production protocol request failed: "+method);
             }
