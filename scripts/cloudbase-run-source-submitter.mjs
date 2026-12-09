@@ -126,7 +126,7 @@ export async function prepareCloudBaseSourceArchive(source, { run = runCommand }
   const directory = await mkdtemp(`${tmpdir()}${sep}cloudbase-run-source-`);
   const archivePath = `${directory}${sep}source.zip`;
   try {
-    const result = await run("zip", ["-9", "-q", "-r", archivePath, "."], {
+    const result = await run("zip", ["-9", "-q", "-X", "-D", "-r", archivePath, "."], {
       capture: true,
       cwd: sourcePath,
       timeoutMs: 120_000,
@@ -170,6 +170,7 @@ export async function submitCloudBaseRunSource({
   const uploadResult = await run(
     "curl",
     [
+      "--http1.1",
       "--fail-with-body",
       "--silent",
       "--show-error",
@@ -183,6 +184,10 @@ export async function submitCloudBaseRunSource({
       "\nhttp=%{http_code} uploaded=%{size_upload} total=%{time_total}",
       "--request",
       "PUT",
+      // Stream the body immediately unless CloudBase explicitly requests an Expect handshake.
+      ...(upload.headers.some(({ key }) => key.toLowerCase() === "expect")
+        ? []
+        : ["-H", "Expect:"]),
       ...upload.headers.flatMap(({ key, value }) => ["--header", `${key}: ${value}`]),
       "--upload-file",
       archivePath,
