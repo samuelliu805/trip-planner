@@ -1,0 +1,37 @@
+name: Inspect the Trip Planner OAuth preview
+on:
+  push:
+    branches: ["codex/verify-mcp-preview-146"]
+permissions: {}
+jobs:
+  protocol:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/github-script@v8
+        with:
+          script: |
+            const base = "https://mcp-preview.therewego.world";
+            const common = {accept:"application/json, text/event-stream","content-type":"application/json"};
+            const health = await fetch(base + "/api/health");
+            console.log("release", health.headers.get("x-trip-planner-release"));
+            const get = await fetch(base+"/mcp", {headers:{accept:"text/event-stream"},redirect:"error",signal:AbortSignal.timeout(10000)});
+            console.log("optional standalone stream",get.status);
+            await get.body?.cancel();
+            for (const [method, params] of [
+              ["initialize",{protocolVersion:"2025-06-18",clientInfo:{name:"preview-check",version:"1"},capabilities:{}}],
+              ["notifications/initialized",{}],
+              ["tools/list",{}],
+              ["tools/call",{name:"trip_list",arguments:{}}],
+            ]) {
+              const payload = {jsonrpc:"2.0",method,params};
+              if (!method.startsWith("notifications/")) payload.id = 1;
+              const res=await fetch(base+"/mcp",{method:"POST",headers:common,body:JSON.stringify(payload),redirect:"error",signal:AbortSignal.timeout(15000)});
+              const raw=await res.text();
+              const data=raw?JSON.parse(raw):{};
+              const result=data.result||{};
+              const list=result.tools||[];
+              const trip=list.find(t=>t.name==="trip_list");
+              console.log(JSON.stringify({method,status:res.status,server:result.serverInfo,protocol:result.protocolVersion,error:data.error?.code||data.error,tools:list.length,scheme:trip?.securitySchemes,metaScheme:trip?._meta?.securitySchemes,link:result._meta?.["mcp/www_authenticate"],isError:result.isError}));
+              if (res.status>=300 || data.error) core.setFailed("Preview protocol request failed: "+method);
+            }
