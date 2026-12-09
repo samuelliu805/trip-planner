@@ -68,6 +68,7 @@ function JourneyProbe({ tripId }) {
   return (
     <>
       <JourneyEndpointFields
+        isFlight
         {...fields.values}
         resolutionKey={fields.key}
         setOrigin={(value) => fields.set("origin", value)}

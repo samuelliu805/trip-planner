@@ -87,6 +87,9 @@ export function PlannerItemStepFields({
       case "endpoints":
         return (
           <JourneyEndpointFields
+            isFlight={
+              type === "flight" || (type === "transport" && state.transportMode === "flight")
+            }
             resolutionKey={state.localDraft.key}
             destination={state.destination}
             destinationPlace={state.destinationPlace}

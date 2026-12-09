@@ -1,6 +1,7 @@
 import type { ItineraryItem } from "./types.ts";
 import {
   flightEndpointDate,
+  hasManualEndpointOrder,
   flightEndpointParentId,
   flightEndpointRole,
 } from "./flight-endpoints.ts";
@@ -70,7 +71,7 @@ export function orderOwnerFlightStops<
   return orderFlightStopSlots(journeys, (item) => {
     const endpoint = { details: item.details ?? null };
     const role = flightEndpointRole(endpoint);
-    return role
+    return role && !hasManualEndpointOrder(endpoint)
       ? {
           role,
           parentId: flightEndpointParentId(endpoint),

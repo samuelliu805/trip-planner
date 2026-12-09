@@ -31,3 +31,22 @@ export function flightEndpointDate(item: Pick<ItineraryItem, "details">): string
 export function isMatrixVisibleItem(item: Pick<ItineraryItem, "details">): boolean {
   return flightEndpointRole(item) === null;
 }
+
+export function endpointLabel(role: FlightEndpointRole, mode?: unknown) {
+  if (mode === "train") return role === "departure" ? "Train departure" : "Train arrival";
+  return role === "departure" ? "Flight departure" : "Flight arrival";
+}
+
+export function endpointMode(item: Pick<ItineraryItem, "details">) {
+  return endpointDetails(item)?.journeyEndpointMode;
+}
+
+export function hasManualEndpointOrder(item: Pick<ItineraryItem, "details">) {
+  return endpointDetails(item)?.journeyEndpointManualOrder === true;
+}
+
+export function withManualEndpointOrder(item: ItineraryItem): ItineraryItem {
+  return flightEndpointRole(item)
+    ? { ...item, details: { ...endpointDetails(item), journeyEndpointManualOrder: true } }
+    : item;
+}

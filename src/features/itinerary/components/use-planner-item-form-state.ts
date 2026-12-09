@@ -17,7 +17,9 @@ import {
   type TransportMode,
 } from "../types";
 import type { Json } from "../../../types/database";
-import { placeSnapshotFromJson, type PlaceSnapshot } from "../../../lib/providers/places/types";
+import { journeyPlace } from "../journey-stops";
+import { flightEndpointParentId, flightEndpointRole } from "../flight-endpoints";
+import { type PlaceSnapshot } from "../../../lib/providers/places/types";
 
 const allTransportModes: TransportMode[] = [...selectableTransportModes];
 
@@ -46,8 +48,20 @@ export function usePlannerItemFormState({
   const existingDetails = (item?.details as Record<string, Json> | undefined) ?? {};
   const detailText = (key: string) =>
     typeof existingDetails[key] === "string" ? (existingDetails[key] as string) : "";
-  const existingOriginPlace = placeSnapshotFromJson(existingDetails.originPlace);
-  const existingDestinationPlace = placeSnapshotFromJson(existingDetails.destinationPlace);
+  function savedEndpoint(key: "origin" | "destination") {
+    return (
+      journeyPlace(existingDetails, key) ??
+      (!(key + "Place" in existingDetails) && item
+        ? (items.find(
+            (stop) =>
+              flightEndpointParentId(stop) === item.id &&
+              flightEndpointRole(stop) === (key === "origin" ? "departure" : "arrival"),
+          )?.place ?? null)
+        : null)
+    );
+  }
+  const existingOriginPlace = savedEndpoint("origin");
+  const existingDestinationPlace = savedEndpoint("destination");
   const initialTitle =
     item &&
     ["location", "hotel", "meal"].includes(item.type) &&

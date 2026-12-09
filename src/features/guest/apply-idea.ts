@@ -1,3 +1,4 @@
+import { guestJourneyDay } from "./journey-stops.ts";
 import { addIsoDateDays } from "../research/date-range.ts";
 import type { ItineraryItem, PlannerDay } from "../itinerary/types.ts";
 import type { GuestIdea, GuestTripDraft } from "./schema.ts";
@@ -159,6 +160,6 @@ export function applyGuestIdea(
   return {
     ...draft,
     trip: { ...draft.trip, day_count: count, start_date: start, end_date: end },
-    workspace: { ...draft.workspace, days },
+    workspace: { ...draft.workspace, days: days.map(guestJourneyDay) },
   };
 }

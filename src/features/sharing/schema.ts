@@ -143,7 +143,12 @@ const publicItemSchema = z
     carRental: publicCarRentalSchema.optional(),
     endTime: z.string().optional(),
     flightEndpoint: z
-      .object({ role: z.enum(["departure", "arrival"]), date: z.iso.date().optional() })
+      .object({
+        role: z.enum(["departure", "arrival"]),
+        date: z.iso.date().optional(),
+        mode: z.literal("train").optional(),
+        manualOrder: z.boolean().optional(),
+      })
       .strict()
       .optional(),
     links: z.array(publicLinkSchema).max(20).optional(),

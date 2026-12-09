@@ -117,6 +117,9 @@ test("uploads with curl before registering the exact package release", async () 
     "DescribeCloudBaseBuildService",
   ]);
   assert.equal(calls[1][0], "curl");
+  assert.ok(calls[1][1].includes("--http1.1"));
+  assert.ok(calls[1][1].includes("Expect:"));
+  assert.ok(calls[1][1].includes("x-cos-meta-source: cloudbase"));
   assert.ok(calls[1][1].includes("--upload-file"));
   assert.ok(calls[1][1].includes(uploadPayload.Response.UploadUrl));
   assert.equal(calls[1][1][calls[1][1].indexOf("--max-time") + 1], "600");

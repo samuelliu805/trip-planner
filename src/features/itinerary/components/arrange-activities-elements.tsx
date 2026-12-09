@@ -5,7 +5,12 @@ import { Bed, Clock3, ListOrdered } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 import type { ItineraryItem } from "@/features/itinerary/types";
-import { flightEndpointDate, flightEndpointRole } from "@/features/itinerary/flight-endpoints";
+import {
+  endpointLabel,
+  endpointMode,
+  flightEndpointDate,
+  flightEndpointRole,
+} from "@/features/itinerary/flight-endpoints";
 
 type PointerIntent = {
   cancelled: boolean;
@@ -23,7 +28,7 @@ export function ActivityIdentity({ item }: { item: ItineraryItem }) {
     item.type === "hotel"
       ? t("End of day")
       : endpointRole
-        ? `${t(endpointRole === "departure" ? "Flight departure" : "Flight arrival")}${endpointDate ? ` · ${endpointDate}` : ""}${time ? ` · ${time}` : ""}`
+        ? `${t(endpointLabel(endpointRole, item && endpointMode(item)))}${endpointDate ? ` · ${endpointDate}` : ""}${time ? ` · ${time}` : ""}`
         : time
           ? t("{time} anchor", { time })
           : null;

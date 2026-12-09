@@ -89,7 +89,14 @@ test("guest flight ideas survive local storage and apply each connecting flight 
     [0, 0, 1, 1],
   );
   const applied = applyGuestIdea(restored, saved.idea.id, createId);
-  const items = applied.workspace.days.flatMap((day) => day.items);
+  const items = applied.workspace.days
+    .flatMap((day) => day.items)
+    .filter((item) => item.type === "flight");
+  assert.equal(
+    applied.workspace.days.flatMap((day) => day.items).filter((item) => item.type === "activity")
+      .length,
+    8,
+  );
   assert.deepEqual(
     items.map((item) => item.title),
     ["SHA → HAK", "HAK → SYD", "SYD → HAK", "HAK → SHA"],

@@ -1,3 +1,5 @@
+import { syncGuestJourneyStops } from "./journey-stops.ts";
+import { withManualEndpointOrder } from "../itinerary/flight-endpoints.ts";
 import { insertActivityAtPlacement } from "../itinerary/activity-order.ts";
 import {
   clearItineraryItemsSchema,
@@ -49,7 +51,7 @@ export class GuestDraftMutations {
     createId: () => string = () => crypto.randomUUID(),
     now: () => Date = () => new Date(),
   ) {
-    this.commit = commit;
+    this.commit = (update) => commit((draft) => syncGuestJourneyStops(update(draft)));
     this.createId = createId;
     this.now = now;
   }
@@ -243,7 +245,10 @@ export class GuestDraftMutations {
       const days = draft.workspace.days.map((day) => {
         if (day.id !== values.dayId) return day;
         const items = day.items
-          .map((item) => ({ ...item, sort_order: order.get(item.id) ?? item.sort_order }))
+          .map((item) => ({
+            ...withManualEndpointOrder(item),
+            sort_order: order.get(item.id) ?? item.sort_order,
+          }))
           .sort((left, right) => left.sort_order - right.sort_order)
           .map((item, sort_order) => ({ ...item, sort_order }));
         result = items.filter(({ id }) => order.has(id));
