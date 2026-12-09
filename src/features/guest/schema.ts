@@ -1,3 +1,4 @@
+import { syncGuestJourneyStops } from "./journey-stops.ts";
 import { z } from "zod";
 
 import { itineraryItemTypes, placeSnapshotSchema } from "../itinerary/item-schema.ts";
@@ -219,14 +220,16 @@ const guestTripDraftV0Schema = z.object({
 
 export function migrateGuestTripDraft(value: unknown): GuestTripDraft {
   const current = guestTripDraftSchema.safeParse(value);
-  if (current.success) return current.data as GuestTripDraft;
+  if (current.success) return syncGuestJourneyStops(current.data as GuestTripDraft);
   const legacy = guestTripDraftV0Schema.safeParse(value);
   if (legacy.success)
-    return guestTripDraftSchema.parse({
-      ...legacy.data,
-      revision: 0,
-      schemaVersion: guestDraftSchemaVersion,
-    }) as GuestTripDraft;
+    return syncGuestJourneyStops(
+      guestTripDraftSchema.parse({
+        ...legacy.data,
+        revision: 0,
+        schemaVersion: guestDraftSchemaVersion,
+      }) as GuestTripDraft,
+    );
   if (
     value &&
     typeof value === "object" &&

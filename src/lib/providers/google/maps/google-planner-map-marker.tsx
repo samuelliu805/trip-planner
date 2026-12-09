@@ -13,8 +13,8 @@ const markerStyles: Record<MarkerKind, { background: string; glyph: string; labe
   city: { background: "#2563eb", glyph: "C", label: "city" },
   hotel: { background: "#7c3aed", glyph: "H", label: "hotel" },
   meal: { background: "#dc2626", glyph: "M", label: "meal" },
-  flightDeparture: { background: "#0f766e", glyph: "D", label: "flight departure" },
-  flightArrival: { background: "#1d4ed8", glyph: "A", label: "flight arrival" },
+  flightDeparture: { background: "#0f766e", glyph: "D", label: "departure" },
+  flightArrival: { background: "#1d4ed8", glyph: "A", label: "arrival" },
 };
 
 const markerOffsets: Record<MarkerKind, [number, number]> = {

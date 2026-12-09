@@ -4161,11 +4161,13 @@ test("flight endpoints share their Plan day and cannot be ordered arrival before
   const departureMovedLast = placeActivityAtGap(items, "depart", 3);
   assert.ok(departureMovedLast.indexOf("depart") < departureMovedLast.indexOf("arrive"));
   const timedArrival = { ...arrive, start_time: "06:30:00" };
-  assert.equal(isActivityOrderAnchor(timedArrival), true);
-  assert.deepEqual(
-    placeActivityAtGap([depart, museum, timedArrival, flight], "arrive", 0),
-    canonicalActivityOrderIds([depart, museum, timedArrival, flight]),
-  );
+  assert.equal(isActivityOrderAnchor(timedArrival), false);
+  assert.deepEqual(placeActivityAtGap([depart, museum, timedArrival, flight], "arrive", 0), [
+    "depart",
+    "arrive",
+    "museum",
+    "flight-1",
+  ]);
 
   const day = { id: "day-1", day_number: 1, items } as PlannerDay;
   assert.deepEqual(
@@ -4294,7 +4296,7 @@ test("Arrange Activities exposes scroll-safe touch targets and a keyboard path",
   assert.match(source, /aria-live="polite"/);
   assert.match(source, /sticky top-0 z-20/);
   assert.match(source, /h-11[\s\S]*xl:h-9/);
-  assert.match(source, /Timed items stay anchored and Hotel stays/);
+  assert.match(source, /Timed activities stay anchored and Hotel stays/);
   assert.doesNotMatch(source, /drag/i);
 });
 

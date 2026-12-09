@@ -1,3 +1,5 @@
+import { syncJourneyStops } from "./journey-stops.ts";
+import { withManualEndpointOrder } from "./flight-endpoints.ts";
 import type { Json } from "@/types/database";
 import type {
   CreateItineraryItemInput,
@@ -117,6 +119,25 @@ export function projectSyncIntent(
   workspace: PlannerWorkspace,
   intent: PlannerSyncIntent,
 ): PlannerWorkspace {
+  const projected = projectParentIntent(workspace, intent);
+  const parents =
+    intent.kind === "clear"
+      ? intent.input.itemIds
+      : intent.kind === "create"
+        ? [intent.input.operationId]
+        : intent.kind === "delete" || intent.kind === "update"
+          ? [intent.input.id]
+          : intent.kind === "copy"
+            ? [...(intent.input.replaceTargetItemIds ?? []), ...(intent.input.copiedItemIds ?? [])]
+            : [];
+  if (!parents.length) return projected;
+  return { ...projected, days: projected.days.map((day) => parents.reduce(syncJourneyStops, day)) };
+}
+
+function projectParentIntent(
+  workspace: PlannerWorkspace,
+  intent: PlannerSyncIntent,
+): PlannerWorkspace {
   if (isStructureIntent(intent)) return projectStructureIntent(workspace, intent);
   if (intent.kind === "delete") return removeItem(workspace, intent.input.id)!;
   if (intent.kind === "clear") return removeItems(workspace, intent.input.itemIds)!;
@@ -129,7 +150,7 @@ export function projectSyncIntent(
           ? {
               ...day,
               items: day.items.map((item) => ({
-                ...item,
+                ...withManualEndpointOrder(item),
                 sort_order: orders.get(item.id) ?? item.sort_order,
               })),
             }

@@ -62,7 +62,10 @@ export function orderedDestinationActivities(items: ItineraryItem[]) {
 }
 
 export function isActivityOrderAnchor(item: ItineraryItem) {
-  return item.type === "hotel" || Boolean(item.start_time || item.end_time);
+  return (
+    item.type === "hotel" ||
+    (!flightEndpointRole(item) && Boolean(item.start_time || item.end_time))
+  );
 }
 
 function canonicalFullOrder(items: ItineraryItem[], visibleOrder: ItineraryItem[]) {

@@ -475,3 +475,73 @@ test("a no-op update keeps the existing collection positions", () => {
   assert.equal(next.days[0].items[0].sort_order, 20);
   assert.equal(itemEditableSnapshot(next.days[0].items[0]), itemEditableSnapshot(existing));
 });
+
+test("a saved journey immediately projects editable stops and keeps their identities through both endpoint edits", () => {
+  const original = workspace();
+  const day = original.days[0];
+  const parent = id(91);
+  const place = (displayName: string, longitude: number) => ({
+    displayName,
+    longitude,
+    latitude: 35,
+    provider: "google" as const,
+    providerPlaceId: displayName,
+    coordinateSystem: "wgs84" as const,
+  });
+  const first = place("Old airport", 10);
+  const details = {
+    mode: "flight" as const,
+    origin: first.displayName,
+    originPlace: first,
+    destination: "East",
+    departureTime: "06:30",
+    arrivalTime: "08:00",
+    departureDate: "2027-01-01",
+    arrivalDate: "2027-01-02",
+  };
+  const input = {
+    dayId: day.id,
+    tripId: trip,
+    variantId: variant,
+    operationId: parent,
+    expectedItemsVersion: day.items_version,
+    type: "transport" as const,
+    title: "Journey",
+  };
+  const created = projectSyncIntent(original, { kind: "create", input: { ...input, details } });
+  const fromId = "f4b0de9b-f867-5f58-8033-d7355671fdcb";
+  const toId = "904cddf1-e270-5e67-a1bb-b2f330bb1587";
+  const row = (state: PlannerWorkspace, rowId: string) =>
+    state.days[0].items.find((item) => item.id === rowId)!;
+  assert.equal(row(created, fromId).place?.longitude, 10);
+  assert.equal(row(created, toId).title, "East");
+  const edit = (
+    before: PlannerWorkspace,
+    nextDetails: NonNullable<import("./item-schema").UpdateItineraryItemInput["details"]>,
+  ) =>
+    projectSyncIntent(before, {
+      kind: "update",
+      input: { ...input, id: parent, expectedVersion: 1, details: nextDetails },
+    });
+  const west = place("West station", 20);
+  const next = { ...details, mode: "train", origin: west.displayName, originPlace: west };
+  const one = edit(created, next);
+  assert.equal(row(one, fromId).place?.longitude, 20);
+  assert.equal(row(one, toId).title, "East");
+  const both = edit(one, {
+    ...next,
+    origin: "Central",
+    originPlace: null,
+    destination: "North",
+    destinationPlace: place("North", 30),
+    ideaSegments: [{ origin: "Old airport", originPlace: first }],
+  });
+  assert.equal(row(both, fromId).title, "Central");
+  assert.equal(row(both, fromId).place, null);
+  assert.equal(row(both, toId).place?.longitude, 30);
+  assert.equal(both.days[0].items.length, day.items.length + 3);
+  const cleared = edit(both, { ...next, origin: null, originPlace: null });
+  assert.equal(row(cleared, fromId), undefined);
+  assert.equal(row(cleared, toId).title, "East");
+  assert.equal(edit(cleared, { mode: "walk" }).days[0].items.length, day.items.length + 1);
+});

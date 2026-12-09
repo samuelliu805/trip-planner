@@ -1,5 +1,6 @@
 "use client";
 
+import { endpointLabel } from "@/features/itinerary/flight-endpoints";
 import { Building2, Clock, MapPin, NotebookText } from "lucide-react";
 import { useI18n } from "@/features/i18n/i18n-provider";
 import { meaningfulText, publicItemAttachments } from "../editorial-presentation";
@@ -27,9 +28,7 @@ export function PublicItemDetails({ item }: { item: PublicItineraryItem }) {
   const notes = meaningfulText(item.notes);
   const transfer = isPublicTransfer(item);
   const category = item.flightEndpoint
-    ? item.flightEndpoint.role === "departure"
-      ? "Flight departure"
-      : "Flight arrival"
+    ? endpointLabel(item.flightEndpoint.role, item.flightEndpoint.mode)
     : item.type === "transport"
       ? publicTransportShortLabel(item)
       : publicItemTypeLabels[item.type];

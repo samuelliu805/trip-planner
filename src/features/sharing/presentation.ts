@@ -21,7 +21,9 @@ export function orderedPublicItems(day: PublicItineraryDay) {
           : null,
     ),
     (item) =>
-      item.flightEndpoint ? { ...item.flightEndpoint, time: item.startTime?.slice(0, 5) } : null,
+      item.flightEndpoint && !item.flightEndpoint.manualOrder
+        ? { ...item.flightEndpoint, time: item.startTime?.slice(0, 5) }
+        : null,
   );
 }
 

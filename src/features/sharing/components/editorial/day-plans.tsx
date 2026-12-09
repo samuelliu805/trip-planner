@@ -1,5 +1,6 @@
 "use client";
 
+import { endpointLabel } from "@/features/itinerary/flight-endpoints";
 import { Localized, T, useI18n } from "@/features/i18n/i18n-provider";
 import { meaningfulText, publicItemAttachments } from "../../editorial-presentation";
 import { publicTransportShortLabel, publicTransportSupportingTitle } from "../../presentation";
@@ -50,9 +51,7 @@ export function DayPlans({
       <ol className="edition-plan-list">
         {items.map((item, index) => {
           const category = item.flightEndpoint
-            ? item.flightEndpoint.role === "departure"
-              ? "Flight departure"
-              : "Flight arrival"
+            ? endpointLabel(item.flightEndpoint.role, item.flightEndpoint.mode)
             : publicItemTypeLabels[item.type];
           const title = meaningfulText(item.title) ?? t(category);
           const schedule =

@@ -1,5 +1,6 @@
 "use client";
 
+import { endpointLabel } from "@/features/itinerary/flight-endpoints";
 import { Localized, useI18n } from "@/features/i18n/i18n-provider";
 
 import type { PublicTimelineNodePresentation } from "../public-timeline-presentation";
@@ -20,9 +21,7 @@ export function PublicTimelineNode({
   const { item } = node;
   const title = item.type === "car_rental" ? t(item.title) : item.title;
   const category = item.flightEndpoint
-    ? item.flightEndpoint.role === "departure"
-      ? "Flight departure"
-      : "Flight arrival"
+    ? endpointLabel(item.flightEndpoint.role, item.flightEndpoint.mode)
     : publicItemTypeLabels[item.type];
   const schedule =
     (item.flightEndpoint?.date

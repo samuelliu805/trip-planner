@@ -16,6 +16,7 @@ const bundle = await build({
       import { JourneyFieldPages } from './src/features/research/components/research-journey-field-pages';
       import { researchItemInputFromForm } from './src/features/research/research-item-form-values';
       import { GoogleMarkerLabelBubble } from './src/lib/providers/google/maps/google-marker-label-bubble';
+      import { withManualEndpointOrder } from './src/features/itinerary/flight-endpoints';
       import { ArrangeActivitiesSheet } from './src/features/itinerary/components/arrange-activities-sheet';
       import { useDayRoute } from './src/features/routes/use-day-route';
       import { createAmapOverlays } from './src/lib/providers/amap/maps/amap-map-overlays';
@@ -45,9 +46,9 @@ const bundle = await build({
         const [orderPending,setOrderPending] = React.useState(false);
         const [orderCommits,setOrderCommits] = React.useState(0);
         const [orderItems,setOrderItems] = React.useState([
-          {...item('Paris 08:25','activity',0,35),start_time:'08:25:00',details:{flightEndpointParentId:'flight1',flightEndpointRole:'departure',flightEndpointDate:'2027-02-14'}},
+          {...item('Paris 08:25','activity',0,35),start_time:'08:25:00',details:{journeyEndpointMode:'train',flightEndpointParentId:'train1',flightEndpointRole:'departure',flightEndpointDate:'2027-02-14'}},
           {...item('Brussels 12:20','activity',1,35),start_time:'12:20:00',details:{flightEndpointParentId:'flight2',flightEndpointRole:'departure',flightEndpointDate:'2027-02-14'}},
-          {...item('Brussels 09:25','activity',2,35),start_time:'09:25:00',details:{flightEndpointParentId:'flight1',flightEndpointRole:'arrival',flightEndpointDate:'2027-02-14'}},
+          {...item('Brussels 09:25','activity',2,35),start_time:'09:25:00',details:{journeyEndpointMode:'train',flightEndpointParentId:'train1',flightEndpointRole:'arrival',flightEndpointDate:'2027-02-14'}},
           {...item('Beijing 04:40','activity',3,35),start_time:'04:40:00',details:{flightEndpointParentId:'flight2',flightEndpointRole:'arrival',flightEndpointDate:'2027-02-15'}},
           item('First walk','activity',4,35),
           item('Second walk','activity',5,35),
@@ -57,7 +58,7 @@ const bundle = await build({
           setOrderPending(true);
           setOrderCommits(value=>value+1);
           await new Promise(resolve=>{window.completeOrder=resolve;});
-          setOrderItems(items=>items.map(item=>({...item,sort_order:ids.indexOf(item.id)})));
+          setOrderItems(items=>items.map(item=>({...withManualEndpointOrder(item),sort_order:ids.indexOf(item.id)})));
           setOrderPending(false);
           return true;
         }
@@ -74,7 +75,7 @@ const bundle = await build({
           </form>
           <form data-flight><JourneyFieldPages activeStepId="primary" category="flight"/></form>
           <RouteFixture/><AmapLabels/>
-          <button onClick={()=>setArranging(true)}>Open two-flight arrangement</button>
+          <button onClick={()=>setArranging(true)}>Open train and flight arrangement</button>
           <output data-order-commits>{orderCommits}</output>
           <ArrangeActivitiesSheet open={arranging} onOpenChange={setArranging} onCommit={commitOrder} onReloadLatest={async()=>{}} pending={orderPending} conflict={false} reloadPending={false} day={{id:'day',day_number:11,items:orderItems}}/>
           <GoogleMarkerLabelBubble background="#166534" color="#fff" label="出 · 1" selected={false}/>
@@ -224,7 +225,7 @@ try {
     assert.equal(await page.getByText("Calculate day", { exact: true }).isEnabled(), true);
     await page.getByText("Toggle same place", { exact: true }).click();
     assert.equal(await page.getByText("Calculate day", { exact: true }).isDisabled(), true);
-    await page.getByText("Open two-flight arrangement", { exact: true }).click();
+    await page.getByText("Open train and flight arrangement", { exact: true }).click();
     const dialog = page.getByRole("dialog");
     await dialog.waitFor();
     const text = await dialog.innerText();
@@ -233,7 +234,7 @@ try {
       chronological.every(
         (name, index) => index === 0 || text.indexOf(name) > text.indexOf(chronological[index - 1]),
       ),
-      "Arrangement shows actual overnight flight chronology",
+      "Arrangement shows train and overnight flight chronology",
     );
     assert.equal(await dialog.getByText("Passport note", { exact: true }).count(), 0);
     await dialog.getByRole("button", { name: /First walk/ }).click();
@@ -268,6 +269,17 @@ try {
     );
     const restored = await dialog.innerText();
     assert.ok(restored.indexOf("First walk") < restored.indexOf("Second walk"));
+    await dialog.getByRole("button", { name: /Brussels 09:25.*列车到达/ }).click();
+    await dialog.locator('[data-activity-gap="5"]').click();
+    await page.waitForFunction(
+      () => document.querySelector('[role="dialog"]').getAttribute("aria-busy") === "true",
+    );
+    await page.evaluate(() => window.completeOrder());
+    await page.waitForFunction(
+      () => document.querySelector('[role="dialog"]').getAttribute("aria-busy") === "false",
+    );
+    const stationMoved = await dialog.innerText();
+    assert.ok(stationMoved.indexOf("Brussels 09:25") > stationMoved.indexOf("Second walk"));
     await page.keyboard.press("Escape");
     await dialog.waitFor({ state: "hidden" });
     assert.ok(

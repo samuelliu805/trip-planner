@@ -1,5 +1,6 @@
 "use client";
 
+import { endpointLabel } from "@/features/itinerary/flight-endpoints";
 import { Localized, useI18n } from "@/features/i18n/i18n-provider";
 
 import type { PublicOverviewItemPresentation } from "../public-overview-presentation";
@@ -28,9 +29,7 @@ export function PublicOverviewCard({
     ? `${item.flightEndpoint.date}${item.startTime ? ` · ${item.startTime.slice(0, 5)}` : ""}`
     : (item.startTime?.slice(0, 5) ?? item.scheduleLabel);
   const category = item.flightEndpoint
-    ? item.flightEndpoint.role === "departure"
-      ? "Flight departure"
-      : "Flight arrival"
+    ? endpointLabel(item.flightEndpoint.role, item.flightEndpoint.mode)
     : publicItemTypeLabels[item.type];
   const place = item.place?.localityName ?? item.place?.displayName;
   const placeMedia = media.filter(({ source }) => source === "google_place");
