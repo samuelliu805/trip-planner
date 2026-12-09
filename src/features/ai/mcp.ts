@@ -5,7 +5,13 @@ import { z } from "zod";
 import { boundedBody, errorResponse, privateHeaders, rateLimit } from "./http";
 import { credentialHash, oauthModel } from "./oauth-model";
 import { AiError, callRpc, invokeTool, type Rpc, type PlacesToolRunner } from "./service";
-import { toolSchemas, type ToolName } from "./schemas";
+import {
+  bearerChallenge,
+  canHandleWithoutToken,
+  connectionRequired,
+  toolSecurity,
+} from "./mcp-auth";
+import { isToolName, toolSchemas, type ToolName } from "./schemas";
 import type { Json } from "@/types/database";
 import { placeMapUrl } from "./places-links";
 import type { ToolRunner } from "./regional-gateway";
@@ -72,9 +78,10 @@ const readTools = new Set([
   "place_resolve",
 ]);
 const additiveTools = new Set(["trip_create", "idea_save_many"]);
-export function createMcpServer(
+function createMcpServer(
   rpc: Rpc,
-  authorization: { hash: string; resource: string; issuer: string },
+  origin: string,
+  authorization: { hash: string; resource: string; issuer: string } | null,
   places?: PlacesToolRunner,
   runner?: ToolRunner,
 ) {
@@ -92,6 +99,7 @@ export function createMcpServer(
       .map(([name, schema]) => ({
         name,
         description: descriptions[name as ToolName],
+        ...toolSecurity(name as ToolName),
         inputSchema: z.toJSONSchema(schema) as { type: "object" },
         annotations: {
           readOnlyHint: readTools.has(name),
@@ -103,6 +111,8 @@ export function createMcpServer(
   }));
   server.setRequestHandler(CallToolRequestSchema, async ({ params }) => {
     try {
+      if (!isToolName(params.name)) throw new AiError("UNKNOWN_TOOL");
+      if (!authorization) return connectionRequired(origin, params.name);
       const value = webLinks(
         await (runner
           ? runner(params.name, params.arguments ?? {}, authorization)
@@ -116,6 +126,8 @@ export function createMcpServer(
         structuredContent,
       };
     } catch (error) {
+      if (error instanceof AiError && error.code === "INVALID_TOKEN" && isToolName(params.name))
+        return connectionRequired(origin, params.name);
       const code =
         error instanceof AiError
           ? error.code
@@ -211,11 +223,28 @@ export async function handleMcp(
         },
       });
     await rateLimit(rpc, request, config.rateLimit, "mcp");
-    const token = /^Bearer ([A-Za-z0-9._~-]{20,2048})$/i.exec(
-      request.headers.get("authorization") ?? "",
-    )?.[1];
+    const parsedBody =
+      request.method === "POST" ? JSON.parse(await boundedBody(request)) : undefined;
+    const header = request.headers.get("authorization");
+    const token = /^Bearer ([A-Za-z0-9._~-]{20,2048})$/i.exec(header ?? "")?.[1];
     const credential = token ? await oauthModel(rpc, config).model.getAccessToken(token) : false;
-    if (!token || !credential) {
+    if (
+      !credential &&
+      request.method === "GET" &&
+      request.headers.get("accept")?.includes("text/event-stream")
+    ) {
+      // Standalone SSE is optional. Opening it must not initiate a separate OAuth flow.
+      return new Response(null, {
+        status: 405,
+        headers: {
+          ...privateHeaders,
+          Allow: "POST, OPTIONS",
+          "Access-Control-Allow-Origin": origin ?? "*",
+        },
+      });
+    }
+    if (!credential && !canHandleWithoutToken(parsedBody, header !== null)) {
+      // A stale bearer must receive an HTTP challenge so the client can refresh and retry.
       return Response.json(
         { error: "INVALID_TOKEN" },
         {
@@ -223,35 +252,34 @@ export async function handleMcp(
           headers: {
             ...privateHeaders,
             "Access-Control-Allow-Origin": origin ?? "*",
-            "WWW-Authenticate": `Bearer resource_metadata="${config.origin}/.well-known/oauth-protected-resource/mcp", error="invalid_token"`,
+            "Access-Control-Expose-Headers": "WWW-Authenticate",
+            "WWW-Authenticate": bearerChallenge(config.origin),
           },
         },
       );
     }
-    const hash = credentialHash(token);
-    const allowed = await callRpc(rpc, "ai_oauth_store_v1", {
-      action: "rate",
-      input: {
-        key: `connection:${credentialHash(
-          JSON.stringify([
-            credential.user.connection_id,
-            credential.user.id,
-            config.issuer,
-            config.resource,
-          ]),
-        )}`,
-        limit: config.rateLimit,
-      },
-    });
-    if (!allowed) throw new AiError("RATE_LIMITED");
-    const parsedBody =
-      request.method === "POST" ? JSON.parse(await boundedBody(request)) : undefined;
-    const server = createMcpServer(
-      rpc,
-      { hash, resource: config.resource, issuer: config.issuer },
-      places,
-      runner,
-    );
+    if (credential) {
+      const allowed = await callRpc(rpc, "ai_oauth_store_v1", {
+        action: "rate",
+        input: {
+          key: `connection:${credentialHash(
+            JSON.stringify([
+              credential.user.connection_id,
+              credential.user.id,
+              config.issuer,
+              config.resource,
+            ]),
+          )}`,
+          limit: config.rateLimit,
+        },
+      });
+      if (!allowed) throw new AiError("RATE_LIMITED");
+    }
+    const authorization =
+      token && credential
+        ? { hash: credentialHash(token), resource: config.resource, issuer: config.issuer }
+        : null;
+    const server = createMcpServer(rpc, config.origin, authorization, places, runner);
     const transport = new WebStandardStreamableHTTPServerTransport({
       sessionIdGenerator: undefined,
       enableJsonResponse: true,

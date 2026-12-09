@@ -8,7 +8,7 @@ export const clientGuides = [
   {
     name: "ChatGPT",
     guide:
-      "Open ChatGPT Plugins, select +, then Add custom MCP server. Enter the MCP URL, choose OAuth with dynamic registration, create and install the plugin, then review permissions in your browser.",
+      "Select the installed Trip Planner with @ in a chat and ask to list your trips. Choose Connect to authorize a trip. For a custom installation, select OAuth or no authentication and dynamic client registration.",
     docs: "https://platform.openai.com/docs/guides/developer-mode",
     status: "Pending real-client acceptance",
   },

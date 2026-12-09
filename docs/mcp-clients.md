@@ -41,9 +41,13 @@ startup_timeout_sec = 30
 
 ## ChatGPT 网页 / Desktop
 
-官方说明：[Add custom MCP server](https://platform.openai.com/docs/guides/developer-mode)。该文档当前指向 [ChatGPT Plugins](https://chatgpt.com/plugins)：点击加号 → “Add custom MCP server”，填写 Server URL，选择 OAuth，审核风险提示后 “Create as a plugin”，随后安装插件。组织管理员的权限和 Lockdown 策略可能限制该能力；以当前官方文档和账号界面为准。
+已安装插件时，在新聊天中输入 `@` 并选中 Trip Planner，询问「列出我授权的行程」。首次读取会显示连接入口。点连接后，在浏览器登录 Trip Planner，选中 `trips:read` 和要开放的测试行程，回到原聊天继续。已授权的同一账号、工作区和插件可在新聊天中继续使用。访问令牌有效期为 15 分钟。有效的刷新令牌可轮换；撤销连接后，须由用户重新授权。
 
-填写本产品 `/mcp` 地址。服务未声明 CIMD；使用 DCR，或由部署者预注册该 ChatGPT 应用的实际回调。仅支持公共客户端 `none`，若该账号只允许 confidential secret，记为当前模式不支持。授权后在聊天中明确启用对应应用，再运行下文任务。Desktop 是否展示同一自定义应用需在其实际版本验证，不由网页结果推断。
+自定义插件的发布者可在 [ChatGPT Plugins](https://chatgpt.com/plugins) 添加远程 MCP，填写 `https://therewego.world/mcp`，认证选 **OAuth or no authentication**（混合认证），选择动态客户端注册（DCR）。已配置为仅 OAuth 的私人插件需要更新认证模式并刷新工具。初始化和工具目录可在登录前读取；所有行程、收藏和账户工具仍要求 OAuth。具体按钮以客户端版本和工作区权限为准。[官方设置说明](https://developers.openai.com/api/docs/guides/custom-mcp-server)
+
+如果聊天提示找不到 `trip_list`，先打开所选插件的 **Settings → Manage tools**。连接到行程服务的插件会列出 `trip_list` 和 `trip_get`。如果只有 `plan_trip` 和 `export_trip_markdown`，当前选中的是生成和导出行程草稿的应用。请在同一工作区打开用上述 MCP 地址创建的插件，核对工具列表，再在新聊天里用 `@` 选中它。
+
+客户端回归使用独立的测试连接。依次核对首次连接、新聊天、完全退出重开、首次授权超过 15 分钟后再次查询，以及在网站「连接你的 AI」撤销后再次读取。记录应用版本、时间和是否出现授权提示，保留测试行程名和日期作为读取证据。
 
 ## Claude Code
 
