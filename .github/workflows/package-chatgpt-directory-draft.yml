@@ -1,0 +1,87 @@
+name: Package the ChatGPT directory draft
+on:
+  push:
+    branches: ["codex/chatgpt-submission-146"]
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Assemble the portable plugin
+        uses: actions/github-script@v8
+        with:
+          script: |
+            const fs = require("node:fs/promises");
+            const sharp = require(process.cwd()+"/node_modules/sharp");
+            await fs.mkdir("directory-upload/assets", {recursive:true});
+            for (const file of ["mcp.json","plugin.json"]) {
+              await fs.copyFile("distribution/chatgpt/"+file, "directory-upload/"+file);
+            }
+            await sharp("src/app/icon.svg").resize(512,512).png().toFile("directory-upload/assets/icon.png");
+      - uses: actions/upload-artifact@v4
+        with:
+          name: there-we-go-trip-planner-directory-draft
+          path: directory-upload/
+          if-no-files-found: error
+          retention-days: 90
+      - uses: actions/download-artifact@v4
+        with:
+          name: there-we-go-trip-planner-directory-draft
+          path: inspected-upload/
+      - name: Validate the extracted archive and branding
+        uses: actions/github-script@v8
+        with:
+          script: |
+            const assert = require("node:assert/strict");
+            const fs = require("node:fs/promises");
+            const sharp = require(process.cwd()+"/node_modules/sharp");
+            const root = "inspected-upload/";
+            assert.deepEqual((await fs.readdir(root)).sort(), ["assets","mcp.json","plugin.json"]);
+            assert.deepEqual(await fs.readdir(root+"assets"), ["icon.png"]);
+            const manifest = JSON.parse(await fs.readFile(root+"plugin.json","utf8"));
+            const connection = JSON.parse(await fs.readFile(root+"mcp.json","utf8"));
+            const ext = manifest.extensions["com.openai"];
+            assert.equal(manifest.$schema,"https://agent-plugins.org/schemas/1.0.0/plugin.schema.json");
+            assert.equal(connection.$schema,"https://agent-plugins.org/schemas/1.0.0/mcp.schema.json");
+            assert.equal(manifest.apps,undefined);
+            assert.equal(ext.apps,undefined);
+            assert.equal(ext.interface.category,"Travel");
+            assert.ok(ext.interface.displayName.length<=30 && ext.interface.shortDescription.length<=30);
+            assert.ok(ext.interface.defaultPrompt.length<=3 && ext.interface.defaultPrompt.every(s=>s.length<=128 && !s.includes("@")));
+            const cases=ext.review.test_cases;
+            assert.deepEqual([cases.positive.length,cases.negative.length],[5,3]);
+            for (const c of cases.positive) for(const k of ["prompt","description","tools_triggered","expected_behavior"])assert.ok(c[k]?.trim());
+            for (const c of cases.negative) for(const k of ["prompt","description"])assert.ok(c[k]?.trim());
+            const servers = Object.values(connection.mcpServers);
+            assert.equal(servers.length,1);
+            const server=servers[0];
+            assert.equal(server.url,"https://therewego.world/mcp");
+            assert.equal(server.type,"streamable-http");
+            assert.equal(server.extensions["com.openai"].auth.type,"mixed");
+            assert.equal(server.extensions["com.openai"].auth.client.mode,"dcr");
+            assert.equal(ext.interface.logo, "./assets/icon.png");
+            assert.equal(ext.interface.composerIcon,ext.interface.logo);
+            const icon=root+"assets/icon.png";
+            const meta=await sharp(icon).metadata();
+            assert.deepEqual([meta.format,meta.width,meta.height],["png",512,512]);
+            assert.ok((await fs.stat(icon)).size<5*1024*1024);
+            for(const size of [48,256]){
+              for(const background of ["#ffffff","#202123"]){
+                const {data,info}=await sharp(icon).resize(size,size).flatten({background}).removeAlpha().raw().toBuffer({resolveWithObject:true});
+                const rgb=(x,y)=>Array.from(data.subarray((y*size+x)*info.channels,(y*size+x)*info.channels+3));
+                const point=(x,y)=>rgb(Math.round(x*(size-1)),Math.round(y*(size-1)));
+                assert.ok(point(0.5,0.55).every(v=>v>230));
+                const [r,g,b]=point(0.2,0.5);
+                assert.ok(g>r+40 && g>b);
+              }
+            }
+            console.log("Portable archive verified: production MCP, 512 px PNG, 5 positive and 3 negative review cases.");

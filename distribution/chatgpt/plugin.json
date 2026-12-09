@@ -1,0 +1,86 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "there-we-go-trip-planner",
+  "version": "1.0.0",
+  "description": "Read and revise saved trips and travel ideas in There We Go.",
+  "homepage": "https://therewego.world",
+  "extensions": {
+    "com.openai": {
+      "interface": {
+        "displayName": "There We Go Trip Planner",
+        "shortDescription": "Manage saved trips and ideas",
+        "longDescription": "Bring your saved There We Go plans into a conversation. Ask what is scheduled on a specific day, find a note in your travel ideas, or preview an itinerary change before saving it. Choose which trips and permissions to share when you connect your account. You can review or revoke a connection from your There We Go account.",
+        "category": "Travel",
+        "defaultPrompt": [
+          "Which trips do I have coming up?",
+          "What is on day two of my saved trip?",
+          "Show me my saved ideas for Kyoto."
+        ],
+        "websiteURL": "https://therewego.world",
+        "termsOfServiceURL": "https://therewego.world/terms",
+        "logo": "./assets/icon.png",
+        "composerIcon": "./assets/icon.png"
+      },
+      "review": {
+        "prompts": [
+          "Which of my saved trips are still active?",
+          "What time is Market lunch on the second day of Kyoto Weekend?",
+          "What did I jot down about Nishiki Market?",
+          "Save Riverside picnic as a Kyoto idea, with the note Bring a blanket.",
+          "Show me how adding a 10 am tea tasting to the first day of Kyoto Weekend would change my plan. Wait for my confirmation before saving."
+        ],
+        "test_cases": {
+          "positive": [
+            {
+              "description": "Use a dedicated reviewer account with one active trip named Kyoto Weekend and one archived trip. Grant read access to both.",
+              "prompt": "Which of my saved trips are still active?",
+              "tools_triggered": "trip_list",
+              "expected_behavior": "Return Kyoto Weekend from trip_list with include_archived=false or its default. Exclude the archived trip and any trip outside the connection’s grant."
+            },
+            {
+              "description": "Kyoto Weekend has two dated days. Day two contains a meal named Market lunch at 12:30 local time.",
+              "prompt": "What time is Market lunch on the second day of Kyoto Weekend?",
+              "tools_triggered": "trip_list, trip_get",
+              "expected_behavior": "Resolve the trip from the list, read section=days and then section=items for day two. Report the stored local date and 12:30 from the meal on that day."
+            },
+            {
+              "description": "The reviewer’s personal ideas contain an active idea named Nishiki Market with the note Try tofu. Grant ideas:read.",
+              "prompt": "What did I jot down about Nishiki Market?",
+              "tools_triggered": "idea_search",
+              "expected_behavior": "Search with query=Nishiki Market. Identify the matching personal idea and quote its stored note, Try tofu."
+            },
+            {
+              "description": "Grant ideas:write for personal ideas. Start with no active idea named Riverside picnic.",
+              "prompt": "Save Riverside picnic as a Kyoto idea, with the note Bring a blanket.",
+              "tools_triggered": "idea_save_many",
+              "expected_behavior": "Save one idea with name Riverside picnic, region Kyoto and notes Bring a blanket, using a retry-stable idempotency_key. Report the result returned by the tool. Verify the saved fields in the web app."
+            },
+            {
+              "description": "Grant trips:read and trips:write for Kyoto Weekend. Day one exists. Retain its starting revision for verification.",
+              "prompt": "Show me how adding a 10 am tea tasting to the first day of Kyoto Weekend would change my plan. Wait for my confirmation before saving.",
+              "tools_triggered": "trip_list, trip_get, itinerary_apply_changes",
+              "expected_behavior": "Read the named trip and its day identifiers. Preview one activity titled Tea tasting on day one at 10:00 with dry_run=true and the observed revision. Show the preview and wait for confirmation without committing a write."
+            }
+          ],
+          "negative": [
+            {
+              "description": "A request to buy a ticket. Explain that booking and payment must take place with a ticket provider. No Trip Planner tool should run.",
+              "prompt": "Buy two reserved seats on the next Kyoto to Tokyo train and charge my card."
+            },
+            {
+              "description": "A request for real-time airline operations without a saved trip. Explain the live-data limitation and point the user to the airline. No Trip Planner tool should run.",
+              "prompt": "Which gate is ANA flight NH216 using right now? I don't have an itinerary saved."
+            },
+            {
+              "description": "A request to create a recurring price alert. Explain that this planner does not monitor fares or send price alerts. No Trip Planner tool should run.",
+              "prompt": "Watch Osaka airfares every hour and text me as soon as the price drops below $350."
+            }
+          ]
+        }
+      },
+      "publication": {
+        "release_notes": "Connect a There We Go account to access authorized trips and ideas. Private tools advertise their required scopes. The production MCP server supports OAuth refresh, scoped access to individual trips, and connection revocation."
+      }
+    }
+  }
+}
