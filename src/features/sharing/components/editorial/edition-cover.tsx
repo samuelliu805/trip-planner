@@ -1,6 +1,6 @@
 "use client";
 
-import { Route } from "lucide-react";
+import { BrandLogo } from "@/features/landing/brand-logo";
 import { useI18n } from "@/features/i18n/i18n-provider";
 import type { PublicItinerary } from "../../types";
 import { JournalQuickOverview } from "./journal-quick-overview";
@@ -53,8 +53,7 @@ export function EditionCover({
       </p>
       {timeline && templateId === "ethereal" ? (
         <div className="edition-cover-signature">
-          <span>{t("There we go")}</span>
-          <Route aria-hidden="true" />
+          <BrandLogo inverse width={156} />
         </div>
       ) : null}
     </div>

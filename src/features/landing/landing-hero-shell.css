@@ -21,7 +21,7 @@
 .plandock-nav {
   align-items: center;
   backdrop-filter: blur(16px);
-  background: rgba(19, 34, 56, 0.94);
+  background: rgb(21 35 60 / 94%);
   border-bottom: 1px solid rgba(251, 250, 246, 0.12);
   box-shadow: 0 8px 30px rgba(9, 18, 31, 0.12);
   box-sizing: border-box;
@@ -42,14 +42,12 @@
 .plandock-wordmark {
   align-items: center;
   display: inline-flex;
-  font-size: 1.35rem;
-  font-weight: 800;
-  letter-spacing: -0.04em;
-  line-height: 1;
   min-height: 44px;
-  white-space: nowrap;
+  min-width: 0;
 }
 .plandock-brand-lockup {
+  min-width: 0;
+  margin-right: 0.75rem;
   align-items: center;
   display: flex;
   line-height: 1;

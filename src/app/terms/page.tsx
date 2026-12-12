@@ -8,7 +8,7 @@ export async function generateMetadata(): Promise<Metadata> {
   const locale = await getRequestLocale();
   return {
     alternates: { canonical: "/terms" },
-    description: translateMessage(locale, "There we go helps you organize a plan."),
+    description: translateMessage(locale, "ThereWeGo helps you organize a plan."),
     title: translateMessage(locale, "Terms"),
   };
 }

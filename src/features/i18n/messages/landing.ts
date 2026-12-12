@@ -9,8 +9,8 @@ export const landingZhCN: Record<string, string> = {
   "Routes, stays, daily plans and tickets—organized in one place, so you always know what’s next.":
     "路线、住宿、日程和票据，都在一份旅行计划里准备好。下一站是什么，出发前就心里有数。",
   "Know what’s next—before you go.": "出发之前，每一步都心里有数。",
-  "Build the days, connect the route, compare stays and keep every booking close. There we go turns loose travel research into one plan you can actually use.":
-    "排好每天的安排，连起路线，比较住宿，把预订资料放在手边。There we go 把零散攻略整理成一份真正能带上路的计划。",
+  "Build the days, connect the route, compare stays and keep every booking close. ThereWeGo turns loose travel research into one plan you can actually use.":
+    "排好每天的安排，连起路线，比较住宿，把预订资料放在手边。ThereWeGo 把零散攻略整理成一份真正能带上路的计划。",
   "Shape the trip": "排好整趟行程",
   "Check every detail": "确认每个细节",
   "Ready to take along": "带上就能出发",
@@ -100,7 +100,7 @@ export const landingZhCN: Record<string, string> = {
   "Turn the same Paris plan into a travel journal. A clear, read-only page to send to the people you’re going with.":
     "同一份巴黎计划，变成清楚、好读的旅行手记。发给同行的人，一起期待出发。",
   "Let’s give it somewhere to start.": "就从这儿，开始吧。",
-  "There we go": "There we go",
+  ThereWeGo: "ThereWeGo",
   "THE CALM WAY TO PLAN A TRIP": "旅行计划，不必手忙脚乱",
   "Plan every trip in one place.": "把整趟旅行，安排在一起。",
   "Build the route, compare your options, keep bookings and tickets close, and share a plan that works on the road.":
@@ -140,8 +140,8 @@ export const landingZhCN: Record<string, string> = {
   "AI PLANNING WITH MCP": "通过 MCP 连接 AI",
   "Let your AI": "让你的 AI",
   "plan the trip.": "生成下一趟行程。",
-  "Connect the AI you already use through MCP. Ask it to draft an itinerary and save it to There we go, where you can make it your own on the map and timeline.":
-    "通过 MCP 连接你常用的 AI，说说你想去哪儿、怎么玩。让它生成行程并保存到 There we go，再对照地图和时间线，慢慢调整成你喜欢的样子。",
+  "Connect the AI you already use through MCP. Ask it to draft an itinerary and save it to ThereWeGo, where you can make it your own on the map and timeline.":
+    "通过 MCP 连接你常用的 AI，说说你想去哪儿、怎么玩。让它生成行程并保存到 ThereWeGo，再对照地图和时间线，慢慢调整成你喜欢的样子。",
   "Example prompt": "给 AI 的提问示例",
   "Two days in Paris": "巴黎两日游",
   "Plan two days in Paris with art, cafés and walks by the water.":
@@ -159,8 +159,8 @@ export const landingZhCN: Record<string, string> = {
   "Go to Global site": "前往全球站",
   "FROM LOOSE PIECES TO A WORKING ROUTE": "从零散信息，到一份能执行的行程",
   "Plan with the shape of the trip in view.": "先看全程，再排好每一天。",
-  "There we go keeps days, places, route choices and source material connected without pretending the decisions make themselves.":
-    "There we go 把日期、地点、路线备选和参考资料放在一处。怎么选、怎么排，始终由你决定。",
+  "ThereWeGo keeps days, places, route choices and source material connected without pretending the decisions make themselves.":
+    "ThereWeGo 把日期、地点、路线备选和参考资料放在一处。怎么选、怎么排，始终由你决定。",
   "01 · PLAN THE WHOLE TRIP": "01 · 先把整趟旅行排明白",
   "See every day at once.": "每一天，一眼就能看全。",
   "Use a structured Matrix or Timeline for accommodation, transport, activities, meals and notes. Reorder the day when the plan changes.":
@@ -186,9 +186,9 @@ export const landingZhCN: Record<string, string> = {
   "Save route and trip options side by side. Compare their known details without invented scores or automatic winners.":
     "把路线和行程备选并排保存，只比较已知信息。没有凭空打分，也不会替你做决定。",
   "Paris Trip": "巴黎之旅",
-  "Privacy | There we go": "隐私 | There we go",
-  "Terms | There we go": "条款 | There we go",
-  "Support | There we go": "支持 | There we go",
+  "Privacy | ThereWeGo": "隐私 | ThereWeGo",
+  "Terms | ThereWeGo": "条款 | ThereWeGo",
+  "Support | ThereWeGo": "支持 | ThereWeGo",
   "RER B + Metro": "RER B + 地铁",
   "RER B + walk": "RER B + 步行",
   "Direct · 38 min": "直达 · 38 分钟",
@@ -256,9 +256,8 @@ export const landingZhCN: Record<string, string> = {
     "把每天的行程、路线备选、住宿、预订和票据放在一起，随时调整并分享一份路上真正用得上的旅行计划。",
   "Plan days, routes, stays, options, bookings, and shareable itineraries together in one collaborative trip planner.":
     "一起规划每一天、每段路线与每个旅行选择，把住宿、预订、票据和分享整理在同一份行程中。",
-  "There we go — Plan routes, stays and travel details":
-    "There we go：路线、住宿和旅行资料一处整理",
-  "There we go itinerary workspace": "There we go 行程规划区",
+  "ThereWeGo — Plan routes, stays and travel details": "ThereWeGo：路线、住宿和旅行资料一处整理",
+  "ThereWeGo itinerary workspace": "ThereWeGo 行程规划区",
   "Visual itinerary planning": "用行程表直观看全程",
   "Day-by-day route planning": "按天规划路线",
   "Travel option comparison": "并排比较旅行备选",
@@ -283,11 +282,11 @@ export const landingZhCN: Record<string, string> = {
   "Saint-Germain": "圣日耳曼",
   "Rive Gauche": "巴黎左岸",
   "PDF · 184 KB": "PDF · 184 KB",
-  "Back to There we go": "返回 There we go",
+  "Back to ThereWeGo": "返回 ThereWeGo",
   PRIVACY: "隐私",
   "Your trip information should stay understandable.": "你的行程信息应当清晰可控。",
-  "There we go uses account, trip and technical information to provide the planning workspace, public sharing you choose to enable, and service reliability.":
-    "There we go 使用账户、行程和必要的技术信息，以提供规划工作区、你主动启用的公开分享与服务稳定性。",
+  "ThereWeGo uses account, trip and technical information to provide the planning workspace, public sharing you choose to enable, and service reliability.":
+    "ThereWeGo 使用账户、行程和必要的技术信息，以提供规划工作区、你主动启用的公开分享与服务稳定性。",
   "What is stored": "存储哪些信息",
   "Signed-in plans are stored by the configured regional service. Guest plans stay in this browser unless you choose to save them to an account.":
     "登录后的计划由当前区域配置的服务存储。访客计划保留在此浏览器中，除非你选择将其保存到账户。",
@@ -298,9 +297,9 @@ export const landingZhCN: Record<string, string> = {
   "Authentication, storage, mapping and optional telemetry follow the provider configured for the application region.":
     "身份验证、存储、地图和可选遥测均遵循应用所在区域配置的服务提供方。",
   TERMS: "条款",
-  "There we go helps you organize a plan.": "There we go 帮助你整理计划。",
-  "There we go is a planning workspace. It does not sell travel, make bookings, guarantee availability or replace advice from a travel provider.":
-    "There we go 是旅行规划工作区，不销售旅行产品、不代为预订、不保证可用性，也不能替代旅行服务商的意见。",
+  "ThereWeGo helps you organize a plan.": "ThereWeGo 帮助你整理计划。",
+  "ThereWeGo is a planning workspace. It does not sell travel, make bookings, guarantee availability or replace advice from a travel provider.":
+    "ThereWeGo 是旅行规划工作区，不销售旅行产品、不代为预订、不保证可用性，也不能替代旅行服务商的意见。",
   "Your responsibility": "你的责任",
   "Check dates, reservations, entry requirements, prices and transport details with the relevant provider before you travel.":
     "出行前，请向相关服务商核对日期、预订、入境要求、价格和交通详情。",
@@ -308,8 +307,8 @@ export const landingZhCN: Record<string, string> = {
   "You are responsible for the trip information and files you add, and for choosing what to publish through a share link.":
     "你需对添加的行程信息和文件负责，并自行决定通过分享链接发布哪些内容。",
   Availability: "可用性",
-  "Features may change as the product develops. Do not rely on There we go as the only copy of an essential ticket or travel document.":
-    "产品功能可能随发展而变化。请勿将 There we go 作为重要票据或旅行文件的唯一备份。",
+  "Features may change as the product develops. Do not rely on ThereWeGo as the only copy of an essential ticket or travel document.":
+    "产品功能可能随发展而变化。请勿将 ThereWeGo 作为重要票据或旅行文件的唯一备份。",
   SUPPORT: "支持",
   "Need a hand with your plan?": "规划遇到问题？",
   "For product questions or a reproducible issue, use the project support channel and include the route, device and steps that led to the problem.":

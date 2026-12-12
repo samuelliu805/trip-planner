@@ -11,8 +11,8 @@
 @custom-variant dark (&:is(.dark *));
 
 :root {
-  --brand-navy: #132238;
-  --brand-paper: #fbfaf6;
+  --brand-navy: #15233c;
+  --brand-paper: #f9f7f4;
   --brand-mint: #78b79a;
   --brand-mint-hover: #91cdb0;
   --brand-route: #4e9ca6;

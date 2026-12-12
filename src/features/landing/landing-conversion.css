@@ -156,6 +156,13 @@
   height: 72px;
   justify-content: space-between;
 }
+.public-info-page .plandock-wordmark {
+  max-width: 44%;
+}
+.public-info-page .plandock-wordmark svg {
+  max-width: 100%;
+  height: auto;
+}
 .public-info-page > nav a {
   align-items: center;
   display: flex;
@@ -163,7 +170,7 @@
   font-weight: 800;
   gap: 7px;
 }
-.public-info-page > nav svg {
+.public-info-page > nav a svg {
   height: 16px;
   width: 16px;
 }
@@ -291,12 +298,12 @@
   }
   .plandock-footer .plandock-wordmark {
     justify-self: center;
-    min-height: 2rem;
+    min-height: 44px;
   }
   .plandock-footer > p,
   .plandock-footer > nav {
     align-items: center;
-    min-height: 2rem;
+    min-height: 44px;
   }
   .plandock-footer > p {
     display: flex;

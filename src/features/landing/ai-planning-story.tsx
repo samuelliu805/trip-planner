@@ -44,7 +44,7 @@ export function AiPlanningStory({ appRegion }: { appRegion: AppRegion }) {
           </span>
         </h2>
         <p className="landing-ai-description">
-          <T message="Connect the AI you already use through MCP. Ask it to draft an itinerary and save it to There we go, where you can make it your own on the map and timeline." />
+          <T message="Connect the AI you already use through MCP. Ask it to draft an itinerary and save it to ThereWeGo, where you can make it your own on the map and timeline." />
         </p>
         <Button asChild className="landing-ai-link" size="lg">
           <Link href="/account/ai" prefetch={false}>

@@ -6,7 +6,7 @@ import { T } from "@/features/i18n/i18n-provider";
 import type { AppRegion } from "@/platform/config/provider-matrix";
 
 import { AiPlanningStory } from "./ai-planning-story";
-import { tripPlannerWordmark } from "./brand";
+import { BrandLogo } from "./brand-logo";
 import { FeatureSections } from "./feature-sections";
 import { LandingNavigation } from "./landing-navigation";
 import { LandingRevealSection } from "./landing-reveal-section";
@@ -68,7 +68,7 @@ export function LandingPage({
       </LandingRevealSection>
       <footer className="plandock-footer">
         <Link className="plandock-wordmark" href="/">
-          {tripPlannerWordmark}
+          <BrandLogo inverse />
         </Link>
         <SiteRegistration year={year} />
         <nav aria-label="Footer navigation" data-i18n-aria-label="Footer navigation">

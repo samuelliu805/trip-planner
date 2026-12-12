@@ -3,7 +3,7 @@ import Link from "next/link";
 
 import { T } from "@/features/i18n/i18n-provider";
 
-import { tripPlannerWordmark } from "./brand";
+import { BrandLogo } from "./brand-logo";
 import "./landing-conversion.css";
 
 const content = {
@@ -11,7 +11,7 @@ const content = {
     eyebrow: "PRIVACY",
     title: "Your trip information should stay understandable.",
     intro:
-      "There we go uses account, trip and technical information to provide the planning workspace, public sharing you choose to enable, and service reliability.",
+      "ThereWeGo uses account, trip and technical information to provide the planning workspace, public sharing you choose to enable, and service reliability.",
     sections: [
       [
         "What is stored",
@@ -29,9 +29,9 @@ const content = {
   },
   terms: {
     eyebrow: "TERMS",
-    title: "There we go helps you organize a plan.",
+    title: "ThereWeGo helps you organize a plan.",
     intro:
-      "There we go is a planning workspace. It does not sell travel, make bookings, guarantee availability or replace advice from a travel provider.",
+      "ThereWeGo is a planning workspace. It does not sell travel, make bookings, guarantee availability or replace advice from a travel provider.",
     sections: [
       [
         "Your responsibility",
@@ -43,7 +43,7 @@ const content = {
       ],
       [
         "Availability",
-        "Features may change as the product develops. Do not rely on There we go as the only copy of an essential ticket or travel document.",
+        "Features may change as the product develops. Do not rely on ThereWeGo as the only copy of an essential ticket or travel document.",
       ],
     ],
   },
@@ -72,9 +72,11 @@ export function PublicInfoPage({ kind }: { kind: keyof typeof content }) {
       <nav>
         <Link href="/">
           <ArrowLeft aria-hidden="true" />
-          <T message="Back to There we go" />
+          <T message="Back to ThereWeGo" />
         </Link>
-        <span className="plandock-wordmark">{tripPlannerWordmark}</span>
+        <span className="plandock-wordmark">
+          <BrandLogo width={168} />
+        </span>
       </nav>
       <article>
         <p className="landing-eyebrow">

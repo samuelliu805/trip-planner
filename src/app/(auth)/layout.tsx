@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 
 import { LanguageSwitcher } from "@/features/i18n/language-switcher";
-import { tripPlannerBrandName } from "@/features/landing/brand";
+import { BrandLogo } from "@/features/landing/brand-logo";
 
 export const metadata: Metadata = {
   robots: { follow: false, index: false, noarchive: true },
@@ -13,11 +13,8 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
     <main className="min-h-dvh overflow-hidden bg-background">
       <header className="fixed inset-x-0 top-0 z-[80] h-[calc(72px+env(safe-area-inset-top,0px))] border-b border-white/10 bg-[var(--brand-navy)] text-[var(--brand-paper)] shadow-[0_8px_30px_rgba(9,18,31,0.12)]">
         <div className="mx-auto flex h-full max-w-[1920px] items-center justify-between px-5 pt-[env(safe-area-inset-top,0px)] sm:px-8 lg:px-[4.8rem]">
-          <Link
-            className="inline-flex min-h-11 items-center text-[1.35rem] font-extrabold tracking-[-0.04em]"
-            href="/"
-          >
-            {tripPlannerBrandName}
+          <Link className="inline-flex min-h-11 items-center" href="/">
+            <BrandLogo inverse />
           </Link>
           <LanguageSwitcher className="text-[var(--brand-paper)]" />
         </div>

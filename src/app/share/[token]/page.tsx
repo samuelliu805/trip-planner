@@ -55,7 +55,6 @@ export async function generateMetadata({ params }: PublicSharePageProps): Promis
     alternates: { canonical: canonicalUrl },
     applicationName: siteName,
     description,
-    icons: { icon: "/icon.svg" },
     openGraph: {
       description,
       images: [{ alt: itinerary.metadata.title, height: 630, url: imageUrl, width: 1200 }],

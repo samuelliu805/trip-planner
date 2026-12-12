@@ -1,5 +1,6 @@
-export const tripPlannerBrandName = "There we go";
-export const tripPlannerWordmark = "There we go";
+export const tripPlannerBrandName = "ThereWeGo";
+export const tripPlannerWordmark = "ThereWeGo 行至";
+export const tripPlannerLogoDescriptor = "COLLABORATIVE TRIP PLANNER · therewego.world";
 
 export const tripPlannerRegisteredSiteName = "ThereWeGo行至";
 export const tripPlannerCnBrandName = tripPlannerRegisteredSiteName;

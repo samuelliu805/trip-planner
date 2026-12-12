@@ -30,17 +30,17 @@ test("landing structured data describes the website and free web app", () => {
   assert.equal(data["@graph"][0].url, "https://trip-planner.example/");
   assert.equal(data["@graph"][1].isAccessibleForFree, true);
   assert.equal(data["@graph"][1].featureList.length, 4);
-  assert.equal(data["@graph"][0].name, "There we go");
-  assert.equal(tripPlannerBrandName, "There we go");
+  assert.equal(data["@graph"][0].name, "ThereWeGo");
+  assert.equal(tripPlannerBrandName, "ThereWeGo");
   assert.equal(tripPlannerCnBrandName, "ThereWeGo行至");
   assert.equal(tripPlannerBrandNameForRegion("cn"), "ThereWeGo行至");
-  assert.equal(tripPlannerBrandNameForRegion("global"), "There we go");
+  assert.equal(tripPlannerBrandNameForRegion("global"), "ThereWeGo");
   assert.equal(tripPlannerSiteTitleForRegion("cn"), "ThereWeGo行至 - 协作旅行规划");
   assert.equal(
     tripPlannerSiteTitleForRegion("global"),
     "ThereWeGo行至 - Collaborative trip planner",
   );
-  assert.equal(tripPlannerWordmark, "There we go");
+  assert.equal(tripPlannerWordmark, "ThereWeGo 行至");
 });
 
 test("landing public sample stays compatible with the production share schema", () => {

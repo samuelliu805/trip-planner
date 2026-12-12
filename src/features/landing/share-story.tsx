@@ -11,7 +11,7 @@ import type { AppRegion } from "@/platform/config/provider-matrix";
 
 import { AssembledWorkspace } from "./assembled-workspace";
 import { parisPublicItinerary } from "./landing-public-fixture";
-import { tripPlannerWordmark } from "./brand";
+import { BrandLogo } from "./brand-logo";
 import { landingFixtureForRegion } from "./paris-fixture";
 import { sichuanPublicItinerary } from "./sichuan-public-fixture";
 import { useShareStage } from "./use-share-stage";
@@ -195,7 +195,9 @@ export function ShareStory({ appRegion }: { appRegion: AppRegion }) {
             <span>
               <T message="Planned and shared with" />
             </span>
-            <strong>{tripPlannerWordmark}</strong>
+            <strong>
+              <BrandLogo width={120} />
+            </strong>
           </footer>
         </div>
       </div>

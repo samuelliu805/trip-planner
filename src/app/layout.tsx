@@ -40,7 +40,7 @@ export async function generateMetadata(): Promise<Metadata> {
     creator: siteName,
     description: seo.description,
     formatDetection: { address: false, email: false, telephone: false },
-    icons: { icon: "/icon.svg" },
+    icons: { apple: "/apple-touch-icon.png", icon: "/icon.svg" },
     keywords: seo.keywords,
     manifest: "/manifest.webmanifest",
     metadataBase: new URL(getSiteUrl()),
