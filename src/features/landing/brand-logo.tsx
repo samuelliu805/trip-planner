@@ -6,6 +6,32 @@ import { arrow, trail, waypoint } from "./brand-mark";
 const letterE =
   "M34 22H10Q11 31 18 31Q23 31 25 27H34Q31 38 18 38Q0 38 0 19Q0 0 17 0Q35 0 34 22ZM10 15H24Q24 7 17 7Q11 7 10 15Z";
 
+// ImageResponse requires native SVG children, so return paths directly.
+function trailPaths(inverse: boolean) {
+  return (
+    <g>
+      <g
+        fill="none"
+        stroke={inverse ? "#f9f7f4" : "#15233c"}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      >
+        <path d={trail} strokeWidth="10.5" />
+        <path d={arrow} strokeWidth="8.5" />
+      </g>
+      <circle {...waypoint} />
+    </g>
+  );
+}
+
+export function BrandMark() {
+  return (
+    <svg aria-hidden="true" width="48" height="32" viewBox="0 0 240 160">
+      {trailPaths(false)}
+    </svg>
+  );
+}
+
 export function BrandArtwork({
   width,
   inverse = false,
@@ -23,16 +49,7 @@ export function BrandArtwork({
       viewBox="0 0 784 160"
       xmlns="http://www.w3.org/2000/svg"
     >
-      <g
-        fill="none"
-        stroke={inverse ? "#f9f7f4" : "#15233c"}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      >
-        <path d={trail} strokeWidth="10.5" />
-        <path d={arrow} strokeWidth="8.5" />
-      </g>
-      <circle {...waypoint} />
+      {trailPaths(inverse)}
       <g
         fill={inverse ? "#f9f7f4" : "#0f172a"}
         fillRule="evenodd"

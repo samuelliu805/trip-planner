@@ -12,7 +12,8 @@ import { translateMessage } from "@/features/i18n/translate";
 import { AuthenticatedTelemetryIdentity } from "@/lib/telemetry/authenticated-identity";
 import { getAuthProvider } from "@/platform/composition/server";
 import { appUserIdentityLabel } from "@/platform/contracts/auth";
-import { BrandLogo } from "@/features/landing/brand-logo";
+import { tripPlannerWordmark } from "@/features/landing/brand";
+import { BrandLogo, BrandMark } from "@/features/landing/brand-logo";
 
 export async function generateMetadata(): Promise<Metadata> {
   const locale = await getRequestLocale();
@@ -54,13 +55,24 @@ export default async function HomePage() {
         data-i18n-aria-label={"Primary navigation"}
       >
         <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
-          <Link className="flex min-h-11 min-w-0 items-center pr-2" href="/home">
-            <BrandLogo width={180} />
+          <Link
+            aria-label={tripPlannerWordmark}
+            className="flex min-h-11 min-w-0 items-center pr-2"
+            href="/home"
+          >
+            {user ? (
+              <span className="min-[420px]:hidden">
+                <BrandMark />
+              </span>
+            ) : null}
+            <span className={user ? "flex min-w-0 max-[420px]:hidden" : "flex min-w-0"}>
+              <BrandLogo width={180} />
+            </span>
           </Link>
           {user ? (
-            <div className="flex min-w-0 items-center gap-1 sm:gap-2">
+            <div className="flex shrink-0 items-center gap-1 sm:gap-2">
               <LanguageSwitcher />
-              <Button asChild className="min-h-11 min-w-0 px-2 sm:px-3" variant="ghost">
+              <Button asChild className="min-h-11 min-w-11 px-2 sm:px-3" variant="ghost">
                 <Link href="/account">
                   <UserRound aria-hidden="true" className="size-4 shrink-0" />
                   <span className="sr-only sm:not-sr-only sm:max-w-40 sm:truncate">
