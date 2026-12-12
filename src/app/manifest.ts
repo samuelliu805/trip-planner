@@ -7,13 +7,16 @@ export default function manifest(): MetadataRoute.Manifest {
   const seo = tripPlannerSeoForRegion(getServerProviderConfig().appRegion);
 
   return {
-    background_color: "#fbfaf6",
+    background_color: "#f9f7f4",
     description: seo.description,
     display: "standalone",
-    icons: [{ sizes: "any", src: "/icon.svg", type: "image/svg+xml" }],
+    icons: [
+      { sizes: "192x192", src: "/app-icon-192.png", type: "image/png" },
+      { sizes: "512x512", src: "/app-icon-512.png", type: "image/png" },
+    ],
     name: seo.title,
     short_name: seo.name,
     start_url: "/",
-    theme_color: "#132238",
+    theme_color: "#15233c",
   };
 }

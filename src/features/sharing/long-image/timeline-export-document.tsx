@@ -74,7 +74,7 @@ export function TimelineExportDocument({
               <T
                 message={
                   destinationType === "homepage"
-                    ? "Plan your next journey with There we go"
+                    ? "Plan your next journey with ThereWeGo"
                     : "Scan to explore the full itinerary"
                 }
               />

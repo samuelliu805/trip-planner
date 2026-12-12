@@ -1798,11 +1798,11 @@ test("public UI contracts keep distinct views, a responsive switcher, and the ma
   );
   assert.match(
     publicTripHeader,
-    /aria-label=\{t\("Go to \{brand\}", \{ brand: tripPlannerBrandName \}\)\}[\s\S]*className="public-brand-kicker"[\s\S]*href="\/"/,
+    /aria-label=\{t\("Go to \{brand\}", \{ brand: tripPlannerWordmark \}\)\}[\s\S]*className="public-brand-kicker"[\s\S]*href="\/"/,
   );
   assert.match(
     publicTripHeader,
-    /<span className="public-brand-wordmark">\{tripPlannerWordmark\}<\/span>/,
+    /<span className="public-brand-wordmark">\s*<BrandLogo inverse=\{darkHeader\} width=\{132\} \/>\s*<\/span>/,
   );
   assert.match(styles, /\.public-brand-wordmark \{[^}]*text-transform: none/);
   assert.match(tripAppBar, /onClick=\{\(\) => window\.location\.assign\("\/trips"\)\}/);

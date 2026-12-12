@@ -76,9 +76,6 @@ html[lang="zh-CN"] .documents-section .feature-heading h2 {
   outline: 3px solid var(--dock-mint);
   outline-offset: 4px;
 }
-.plandock-wordmark {
-  letter-spacing: -0.055em;
-}
 .share-story .landing-public-sheet {
   --journal-coral: var(--dock-accent);
   --journal-plum: #527462;

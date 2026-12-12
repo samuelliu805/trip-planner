@@ -1,12 +1,13 @@
 "use client";
 
-import { CalendarDays, Route, Send } from "lucide-react";
+import { CalendarDays } from "lucide-react";
 import { format, parseISO } from "date-fns";
 import { zhCN } from "date-fns/locale";
 import Link from "next/link";
 
-import { T, useI18n } from "@/features/i18n/i18n-provider";
-import { tripPlannerBrandName, tripPlannerWordmark } from "@/features/landing/brand";
+import { useI18n } from "@/features/i18n/i18n-provider";
+import { tripPlannerWordmark } from "@/features/landing/brand";
+import { BrandLogo } from "@/features/landing/brand-logo";
 import type { CompiledPublicTemplateV1 } from "../templates/schema";
 import type { PublicItinerary } from "../types";
 
@@ -30,22 +31,17 @@ export function PublicTripHeader({
   template: CompiledPublicTemplateV1;
 }) {
   const { locale, t } = useI18n();
-  const BrandIcon = template.id === "journal" ? Send : Route;
+  const darkHeader = ["bento", "neon", "traverse"].includes(template.id);
   return (
     <div className="public-brand-area" id="public-itinerary-top">
       <Link
-        aria-label={t("Go to {brand}", { brand: tripPlannerBrandName })}
+        aria-label={t("Go to {brand}", { brand: tripPlannerWordmark })}
         className="public-brand-kicker"
         href="/"
       >
-        {template.id === "ethereal" ? (
-          <span aria-hidden="true" className="public-brand-monogram">
-            <T message={" TP "} />
-          </span>
-        ) : (
-          <BrandIcon aria-hidden="true" className="size-3.5" />
-        )}
-        <span className="public-brand-wordmark">{tripPlannerWordmark}</span>
+        <span className="public-brand-wordmark">
+          <BrandLogo inverse={darkHeader} width={132} />
+        </span>
       </Link>
       <h1 className="public-trip-title">{itinerary.trip.title}</h1>
       <p className="public-trip-meta">

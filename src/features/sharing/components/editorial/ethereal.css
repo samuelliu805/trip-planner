@@ -89,10 +89,6 @@
   color: #e2e5d4;
   font: italic 17px var(--edition-serif);
 }
-.public-template-ethereal .itinerary-edition .edition-cover-signature svg {
-  width: 22px;
-  height: 22px;
-}
 .public-template-ethereal .itinerary-edition .ethereal-chapter {
   display: block;
 }

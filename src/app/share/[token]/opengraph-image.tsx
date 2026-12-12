@@ -3,6 +3,7 @@ import { z } from "zod";
 
 import { getRequestLocale } from "@/features/i18n/server";
 import { tripPlannerBrandNameForRegion } from "@/features/landing/brand";
+import { BrandArtwork } from "@/features/landing/brand-logo";
 import { translateMessage } from "@/features/i18n/translate";
 import { getPublicItinerary } from "@/features/sharing/data";
 import { localizeGeneratedPublicDescription } from "@/features/sharing/public-copy";
@@ -27,8 +28,8 @@ export default async function OpenGraphImage({ params }: { params: Promise<{ tok
     <div
       style={{
         alignItems: "stretch",
-        background: "#f8f7f2",
-        color: "#18241f",
+        background: "#f9f7f4",
+        color: "#0f172a",
         display: "flex",
         height: "100%",
         padding: "64px",
@@ -36,7 +37,7 @@ export default async function OpenGraphImage({ params }: { params: Promise<{ tok
       }}
     >
       <div style={{ border: "2px solid #d9ded9", display: "flex", flex: 1 }}>
-        <div style={{ background: "#166b4f", display: "flex", width: "18px" }} />
+        <div style={{ background: "#15233c", display: "flex", width: "18px" }} />
         <div
           style={{
             display: "flex",
@@ -46,25 +47,14 @@ export default async function OpenGraphImage({ params }: { params: Promise<{ tok
             padding: "58px",
           }}
         >
-          <div
-            style={{
-              color: "#166b4f",
-              display: "flex",
-              fontSize: 22,
-              fontWeight: 700,
-              letterSpacing: locale === "zh-CN" ? "0.04em" : "0.16em",
-              textTransform: locale === "zh-CN" ? "none" : "uppercase",
-            }}
-          >
-            {siteName}
-          </div>
+          <BrandArtwork width={294} />
           <div style={{ display: "flex", flexDirection: "column" }}>
             <div style={{ display: "flex", fontSize: 54, fontWeight: 700, lineHeight: 1.08 }}>
               {title}
             </div>
             <div
               style={{
-                color: "#66716b",
+                color: "#48566c",
                 display: "flex",
                 fontSize: 25,
                 lineHeight: 1.4,
@@ -74,7 +64,7 @@ export default async function OpenGraphImage({ params }: { params: Promise<{ tok
               {description}
             </div>
           </div>
-          <div style={{ color: "#166b4f", display: "flex", fontSize: 22, fontWeight: 600 }}>
+          <div style={{ color: "#15233c", display: "flex", fontSize: 22, fontWeight: 600 }}>
             {cities || translateMessage(locale, "Overview · Table · Timeline")}
           </div>
         </div>

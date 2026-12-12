@@ -22,7 +22,6 @@ export async function generateMetadata(): Promise<Metadata> {
     applicationName: seo.name,
     category: "travel",
     description: seo.description,
-    icons: { icon: "/icon.svg" },
     keywords: seo.keywords,
     openGraph: {
       description: seo.description,

@@ -108,8 +108,20 @@ body:has(.public-itinerary-shell) {
   text-transform: uppercase;
 }
 
+/* Published templates style the old standalone header glyph. Keep the
+   complete lockup free of their badge backgrounds, clipping and rotation. */
+.public-brand-kicker .public-brand-wordmark svg {
+  width: 100%;
+  height: auto;
+  background: none;
+  clip-path: none;
+  padding: 0;
+  transform: none;
+}
+
 .public-brand-wordmark {
-  letter-spacing: -0.02em;
+  width: 132px;
+  max-width: 100%;
   text-transform: none;
 }
 

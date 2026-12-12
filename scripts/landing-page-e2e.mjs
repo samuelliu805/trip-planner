@@ -323,6 +323,31 @@ try {
   assert.match(seo.description, /route/i);
   assert.deepEqual(seo.graphTypes, ["WebSite", "WebApplication"]);
   assert.equal(seo.title, "ThereWeGo行至 - Collaborative trip planner");
+  const icons = await evaluate(
+    browser,
+    `(async () => {
+      const link = rel => document.querySelector('link[rel="' + rel + '"]').href;
+      const manifest = await (await fetch(link("manifest"))).json();
+      const sources = [link("apple-touch-icon"), ...manifest.icons.map(icon => icon.src)];
+      const sizes = await Promise.all(sources.map(async src => {
+        const image = new Image();
+        image.src = src;
+        await image.decode();
+        return [image.naturalWidth, image.naturalHeight];
+      }));
+      const favicon = await (await fetch(link("icon"))).text();
+      return { sizes, theme: manifest.theme_color, waypoint: favicon.includes("#ff5a36") };
+    })()`,
+  );
+  assert.deepEqual(icons, {
+    sizes: [
+      [180, 180],
+      [192, 192],
+      [512, 512],
+    ],
+    theme: "#15233c",
+    waypoint: true,
+  });
   const registration = await evaluate(
     browser,
     `(() => { const link = document.querySelector('.plandock-footer .site-registration a'); return { href: link?.href, text: link?.textContent.trim() }; })()`,
@@ -502,13 +527,13 @@ try {
   );
   assert.deepEqual(shareStory, {
     accessNotes: 2,
-    brand: "There we go",
+    brand: "ThereWeGo 行至",
     hasLocalLabel: false,
     hasProductionOverview: true,
     hasRoute: true,
     hasSampleEntry: false,
     overflow: 0,
-    signature: "There we go",
+    signature: "ThereWeGo 行至",
     toggles: 2,
     visible: true,
   });
@@ -973,7 +998,7 @@ try {
     `Promise.all(['/login','/signup'].map(async (path) => { const html = await (await fetch(path)).text(); const page = new DOMParser().parseFromString(html, 'text/html'); page.querySelectorAll('script, style').forEach((node) => node.remove()); return [path, { brand: page.querySelector('header a')?.textContent.trim(), oldBrand: /Trip Planner/i.test(page.body.textContent) }]; }))`,
   );
   for (const [path, branding] of authBranding) {
-    assert.equal(branding.brand, "There we go", `${path} lost the shared brand header.`);
+    assert.equal(branding.brand, "ThereWeGo 行至", `${path} lost the shared brand header.`);
     assert.equal(branding.oldBrand, false, `${path} still exposes the old product name.`);
   }
   const discoveryFiles = await evaluate(
@@ -994,7 +1019,7 @@ try {
   }
   const landingCopy = await evaluate(
     browser,
-    `({ cardLabels: [...document.querySelectorAll('.moving-fragment .dock-fragment-copy')].map((node) => node.textContent.trim()), hasHowItWorksLink: document.querySelector('a[href="#how-it-works"]') !== null, hasIntro: Boolean(document.querySelector('.landing-intro')), hasOptionsPanel: Boolean(document.querySelector('.workspace-options-panel')), hasPlannerDescriptor: Boolean(document.querySelector('.plandock-brand-lockup > span')), hasPreviewToggle: document.querySelectorAll('.share-view-toggle button').length === 2, hasSampleEntry: document.querySelector('a[href="#share-preview"]') !== null, hasSampleLink: document.querySelector('a[href="#sample-trip"]') !== null, heroActions: document.querySelectorAll('.hero-actions a').length, heroHeading: document.querySelector('.hero-copy h1')?.textContent.trim(), mentionsOldBrand: document.body.innerText.includes("Plandock"), mentionsOldProductName: /Trip Planner/i.test(document.body.innerText), mentionsSampleTrip: /sample trip/i.test(document.body.innerText), wordmarks: [...document.querySelectorAll('.plandock-wordmark')].filter((node) => node.textContent.trim() === 'There we go').length })`,
+    `({ cardLabels: [...document.querySelectorAll('.moving-fragment .dock-fragment-copy')].map((node) => node.textContent.trim()), hasHowItWorksLink: document.querySelector('a[href="#how-it-works"]') !== null, hasIntro: Boolean(document.querySelector('.landing-intro')), hasOptionsPanel: Boolean(document.querySelector('.workspace-options-panel')), hasPlannerDescriptor: Boolean(document.querySelector('.plandock-brand-lockup > span')), hasPreviewToggle: document.querySelectorAll('.share-view-toggle button').length === 2, hasSampleEntry: document.querySelector('a[href="#share-preview"]') !== null, hasSampleLink: document.querySelector('a[href="#sample-trip"]') !== null, heroActions: document.querySelectorAll('.hero-actions a').length, heroHeading: document.querySelector('.hero-copy h1')?.textContent.trim(), mentionsOldBrand: document.body.innerText.includes("Plandock"), mentionsOldProductName: /Trip Planner/i.test(document.body.innerText), mentionsSampleTrip: /sample trip/i.test(document.body.innerText), wordmarks: [...document.querySelectorAll('.plandock-wordmark')].filter((node) => node.textContent.trim() === 'ThereWeGo 行至' && node.querySelector('svg circle[fill="#ff5a36"]')).length })`,
   );
   assert.deepEqual(landingCopy, {
     cardLabels: [
@@ -1028,7 +1053,7 @@ try {
   await assertLandingFrame(browser);
   const chineseLanding = await evaluate(
     browser,
-    `(() => { const h1 = document.querySelector('h1'); const nav = document.querySelector('.plandock-nav').getBoundingClientRect(); const hero = document.querySelector('.hero-copy').getBoundingClientRect(); const copy = document.body.innerText; return { brandMarks: [...document.querySelectorAll('.plandock-wordmark')].filter((node) => node.textContent.trim() === 'There we go').length, h1Lines: h1.getBoundingClientRect().height / parseFloat(getComputedStyle(h1).lineHeight), navClearance: hero.top - nav.bottom, overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth, untranslatedFixture: ['Day 1','Apr 12','Marriott Rive Gauche','Louvre Museum','Palace of Versailles','Gare du Nord','Saint-Germain','Rive Gauche'].filter((text) => copy.includes(text)) }; })()`,
+    `(() => { const h1 = document.querySelector('h1'); const nav = document.querySelector('.plandock-nav').getBoundingClientRect(); const hero = document.querySelector('.hero-copy').getBoundingClientRect(); const copy = document.body.innerText; return { brandMarks: [...document.querySelectorAll('.plandock-wordmark')].filter((node) => node.textContent.trim() === 'ThereWeGo 行至' && node.querySelector('svg circle[fill="#ff5a36"]')).length, h1Lines: h1.getBoundingClientRect().height / parseFloat(getComputedStyle(h1).lineHeight), navClearance: hero.top - nav.bottom, overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth, untranslatedFixture: ['Day 1','Apr 12','Marriott Rive Gauche','Louvre Museum','Palace of Versailles','Gare du Nord','Saint-Germain','Rive Gauche'].filter((text) => copy.includes(text)) }; })()`,
   );
   assert.equal(chineseLanding.brandMarks, 2);
   assert.ok(

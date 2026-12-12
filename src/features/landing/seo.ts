@@ -21,7 +21,7 @@ export const tripPlannerSeoByRegion = Object.freeze({
       "route planner",
       "shareable itinerary",
     ],
-    shareImageAlt: "There we go collaborative trip planner preview",
+    shareImageAlt: "ThereWeGo collaborative trip planner preview",
     slogan: "Plan together. Know what’s next before you go.",
   }),
 });
