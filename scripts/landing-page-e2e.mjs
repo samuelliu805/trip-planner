@@ -323,6 +323,31 @@ try {
   assert.match(seo.description, /route/i);
   assert.deepEqual(seo.graphTypes, ["WebSite", "WebApplication"]);
   assert.equal(seo.title, "ThereWeGo行至 - Collaborative trip planner");
+  const icons = await evaluate(
+    browser,
+    `(async () => {
+      const link = rel => document.querySelector('link[rel="' + rel + '"]').href;
+      const manifest = await (await fetch(link("manifest"))).json();
+      const sources = [link("apple-touch-icon"), ...manifest.icons.map(icon => icon.src)];
+      const sizes = await Promise.all(sources.map(async src => {
+        const image = new Image();
+        image.src = src;
+        await image.decode();
+        return [image.naturalWidth, image.naturalHeight];
+      }));
+      const favicon = await (await fetch(link("icon"))).text();
+      return { sizes, theme: manifest.theme_color, waypoint: favicon.includes("#ff5a36") };
+    })()`,
+  );
+  assert.deepEqual(icons, {
+    sizes: [
+      [180, 180],
+      [192, 192],
+      [512, 512],
+    ],
+    theme: "#15233c",
+    waypoint: true,
+  });
   const registration = await evaluate(
     browser,
     `(() => { const link = document.querySelector('.plandock-footer .site-registration a'); return { href: link?.href, text: link?.textContent.trim() }; })()`,
