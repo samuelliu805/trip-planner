@@ -1,5 +1,5 @@
 "use client";
-import { HistoryMenuItems } from "./planner-history-provider";
+import { HistoryMenuItems } from "./planner-history-menu";
 
 import { format, parseISO } from "date-fns";
 import { zhCN } from "date-fns/locale";

@@ -1,5 +1,5 @@
 "use client";
-import { HistoryMenuItems } from "./planner-history-provider";
+import { HistoryMenuItems } from "./planner-history-menu";
 
 import { ClipboardPaste, Copy, Pencil, Plus, Trash2, ListOrdered } from "lucide-react";
 
