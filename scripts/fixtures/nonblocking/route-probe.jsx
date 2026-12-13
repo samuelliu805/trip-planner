@@ -1,4 +1,6 @@
 import React from "react";
+import { DayRouteOverlay } from "../../../src/features/routes/day-route-overlay";
+import { OverviewRouteOverlay } from "../../../src/features/routes/overview-route-overlay";
 import { useDayRoute } from "../../../src/features/routes/use-day-route";
 import { useOverviewRoute } from "../../../src/features/routes/use-overview-route";
 import { useRouteTasks } from "../../../src/features/routes/use-route-tasks";
@@ -37,6 +39,12 @@ export function RouteProbe({ workspace }) {
       <button onClick={() => overview.setMode(1, "bus")}>Overview bus</button>
       <button onClick={() => void overview.calculate()}>Calculate overview</button>
       <button onClick={overview.reset}>Reset overview</button>
+      <div data-day-panel style={{ position: "relative", height: 140 }}>
+        <DayRouteOverlay route={route} onClose={() => {}} />
+      </div>
+      <div data-overview-panel style={{ position: "relative", height: 140 }}>
+        <OverviewRouteOverlay route={overview} onClose={() => {}} />
+      </div>
       <output data-route-mode>{route.draft?.legModes[0] ?? "closed"}</output>
       <output data-overview-count>{overview.calculatedLegs.length}</output>
     </section>

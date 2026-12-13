@@ -15,6 +15,7 @@ import {
   clearDayRoutePlan,
   calculateOverviewRoute,
 } from "./actions";
+import { enqueueRouteTask, routeRequest } from "./route-task-queue";
 import { optimisticPlan, replacePlan } from "./route-cache";
 import { routeTaskSchema, routePlanSnapshot, type RouteTaskIntent } from "./route-task-intent";
 import type { DayRoutePlan } from "./types";
@@ -111,52 +112,25 @@ export class RouteTaskRuntime {
   accept(intent: RouteTaskIntent) {
     routeTaskSchema.parse(intent);
     const dayId = "dayId" in intent.input ? intent.input.dayId : undefined;
-    const prior = this.queue.operations.filter(
-      (op) =>
-        op.status !== "acknowledged" &&
-        (dayId
-          ? "dayId" in (op.intent as unknown as RouteTaskIntent).input &&
-            (op.intent as { input: { dayId: string } }).input.dayId === dayId
-          : (op.intent as { kind: string }).kind === "overview"),
-    );
     const workspace = this.client.getQueryData<PlannerWorkspace>(
       plannerQueryKey(this.scope[2], this.scope[3]),
     );
-    const plan = workspace?.routePlans.find((plan) => plan.day_id === dayId);
-    if (prior.length && intent.kind !== "overview" && plan) intent.before = routePlanSnapshot(plan);
-    if (dayId && !(dayId in this.confirmed.plans)) {
-      this.reloadCheckpoint();
-      this.confirmed.plans[dayId] = plan ?? null;
+    this.reloadCheckpoint();
+    if (dayId && !this.queue.operations.some((op) => op.resources.includes(dayId))) {
+      this.confirmed.plans[dayId] =
+        workspace?.routePlans.find((plan) => plan.day_id === dayId) ?? null;
       this.saveCheckpoint();
     }
-    const relevantDays =
-      intent.kind === "day"
-        ? new Set(
-            workspace?.days
-              .filter((day) => day.items.some((item) => intent.input.itemIds.includes(item.id)))
-              .map((day) => day.id),
-          )
-        : new Set(dayId ? [dayId] : []);
-    const parents = tripSyncQueues(this.scope)
-      .filter(
-        (entry) =>
-          entry.queue.prefix.startsWith("trip-planner:outbox:") && entry.scope[3] === this.scope[3],
-      )
-      .flatMap(({ queue }) =>
-        queue.operations
-          .filter(
-            (op) =>
-              op.status !== "acknowledged" &&
-              (!dayId ||
-                op.resources.some((resource) => resource === "*" || relevantDays.has(resource))),
-          )
-          .map((op) => op.id),
-      );
-    this.queue.enqueue(intent.input.operationId, [dayId ?? "overview"], json(intent), [
-      ...prior.map((op) => op.id),
-      ...parents,
-    ]);
-    this.publish();
+    enqueueRouteTask(this.queue, this.scope, workspace, intent, this.confirmed.saved);
+  }
+  async reloadConflict(id: string) {
+    const loaded = await routeRequest(loadPlannerWorkspace(this.scope[2], this.scope[3]));
+    if (!isAccountActive(this.scope[1])) return;
+    if (!loaded.data) throw new Error(loaded.error ?? "The saved route could not be recovered.");
+    const conflict = this.queue.operations.find((op) => op.id === id && op.status === "conflict");
+    if (!conflict) return;
+    this.queue.archiveBranch(id);
+    ownedPlannerRuntime(this.scope, this.client, loaded.data, { confirmedRead: true });
   }
   private prepare(op: OutboxOperation) {
     this.reloadCheckpoint();
@@ -174,7 +148,10 @@ export class RouteTaskRuntime {
   }
   private async send(intent: RouteTaskIntent) {
     if (intent.kind === "overview") {
-      const result = await calculateOverviewRoute(intent.input);
+      const result = await routeRequest(
+        calculateOverviewRoute(intent.input),
+        intent.input.legs.length,
+      );
       if (!result.data)
         throw new SyncFailure(result.error, result.code === "conflict" ? "conflict" : "failed");
       return json({
@@ -189,7 +166,7 @@ export class RouteTaskRuntime {
       });
     }
     if (intent.kind === "clear") {
-      const result = await clearDayRoutePlan(intent.input);
+      const result = await routeRequest(clearDayRoutePlan(intent.input));
       if (!result.data)
         throw new SyncFailure(result.error, result.code === "conflict" ? "conflict" : "failed");
       return json({ kind: "clear", dayId: intent.input.dayId });
@@ -197,7 +174,7 @@ export class RouteTaskRuntime {
     this.reloadCheckpoint();
     let plan = this.confirmed.saved[intent.input.operationId];
     if (!plan) {
-      const result = await saveDayRoutePlan(intent.input);
+      const result = await routeRequest(saveDayRoutePlan(intent.input));
       if (!result.data)
         throw new SyncFailure(result.error, result.code === "conflict" ? "conflict" : "failed");
       plan = result.data;
@@ -211,16 +188,19 @@ export class RouteTaskRuntime {
         checkpoint.saved[intent.input.operationId] = saved;
       });
     }
-    const calculated = await calculateDayRoute({
-      tripId: this.scope[2],
-      variantId: this.scope[3],
-      planId: plan.id,
-      expectedPlanVersion: plan.version,
-      expectedVersion: plan.calculation?.version ?? 0,
-      operationId: intent.calculateOperationId,
-      expectedInputSnapshot: intent.expectedInputSnapshot,
-      telemetryRouteMode: intent.input.telemetryRouteMode,
-    });
+    const calculated = await routeRequest(
+      calculateDayRoute({
+        tripId: this.scope[2],
+        variantId: this.scope[3],
+        planId: plan.id,
+        expectedPlanVersion: plan.version,
+        expectedVersion: plan.calculation?.version ?? 0,
+        operationId: intent.calculateOperationId,
+        expectedInputSnapshot: intent.expectedInputSnapshot,
+        telemetryRouteMode: intent.input.telemetryRouteMode,
+      }),
+      intent.input.legModes.length,
+    );
     if (!calculated.data)
       throw new SyncFailure(
         calculated.error,
@@ -238,7 +218,7 @@ export class RouteTaskRuntime {
     };
     if (!ack) return;
     if (ack.kind !== "overview") {
-      const loaded = await loadPlannerWorkspace(this.scope[2], this.scope[3]);
+      const loaded = await routeRequest(loadPlannerWorkspace(this.scope[2], this.scope[3]));
       if (!isAccountActive(this.scope[1])) return;
       if (!loaded.data) throw new Error(loaded.error ?? "The saved route could not be recovered.");
       ownedPlannerRuntime(this.scope, this.client, loaded.data, { confirmedRead: true });

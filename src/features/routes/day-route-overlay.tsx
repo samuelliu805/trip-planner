@@ -11,6 +11,19 @@ import { RouteLegDetails } from "./route-leg-details";
 import { canonicalRouteLegMode } from "./types";
 import type { DayRouteUi } from "./use-day-route";
 
+function ReloadRoute({ route }: { route: DayRouteUi }) {
+  if (!route.conflict) return null;
+  return (
+    <button
+      className="mx-3 mb-3 min-h-11 rounded-md border border-destructive px-3 text-sm font-medium text-destructive"
+      onClick={() => void route.reloadLatest()}
+      type="button"
+    >
+      <T message="Reload latest" />
+    </button>
+  );
+}
+
 function DayRouteSummary({
   onClose,
   route,
@@ -109,15 +122,7 @@ function DayRouteSummary({
       >
         {route.error ? <Localized value={route.error} /> : null}
       </AutoDismissAlert>
-      {route.conflict ? (
-        <button
-          className="mx-3 mb-3 min-h-11 rounded-md border border-destructive px-3 text-sm font-medium text-destructive"
-          onClick={() => void route.reloadLatest()}
-          type="button"
-        >
-          <T message="Reload latest" />
-        </button>
-      ) : null}
+      <ReloadRoute route={route} />
     </section>
   );
 }
@@ -198,6 +203,7 @@ export function DayRouteOverlay({
       >
         {route.error ? <Localized value={route.error} /> : null}
       </AutoDismissAlert>
+      <ReloadRoute route={route} />
     </section>
   );
 }
