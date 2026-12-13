@@ -4695,6 +4695,7 @@ test("the item editor groups every type into short steps and gates required fiel
     ["basics", "extras", "files"],
   );
   const rentalReturn = plannerItemFormSteps({ ...rail, carAction: "return", type: "car_rental" });
+  assert.equal(rentalReturn.at(-1)?.id, "order");
   assert.deepEqual(rentalReturn[0].blocks, ["carAction", "place"]);
   assert.deepEqual(
     rentalReturn.find(({ id }) => id === "extras"),
@@ -4749,7 +4750,7 @@ test("the item editor groups every type into short steps and gates required fiel
         typeSteps.some(({ blocks }) => blocks.includes("place")),
         `${type} keeps its place field`,
       );
-    if (["activity", "meal"].includes(type))
+    if (["activity", "meal", "car_rental"].includes(type))
       assert.deepEqual(typeSteps.at(-1), { blocks: ["order"], id: "order", title: "Order" });
     else
       assert.equal(
@@ -4881,7 +4882,15 @@ test("the Order step responds to legal slots and entered times", () => {
   const base = { availableSlots: 2, endTime: "", startTime: "" };
   assert.equal(plannerItemNeedsOrderStep({ ...base, type: "activity" }), true);
   assert.equal(plannerItemNeedsOrderStep({ ...base, type: "meal" }), true);
-  assert.equal(plannerItemNeedsOrderStep({ ...base, type: "car_rental" }), false);
+  assert.equal(plannerItemNeedsOrderStep({ ...base, type: "car_rental" }), true);
+  assert.equal(
+    plannerItemNeedsOrderStep({ ...base, type: "car_rental", availableSlots: 1 }),
+    false,
+  );
+  assert.equal(
+    plannerItemNeedsOrderStep({ ...base, type: "car_rental", startTime: "12:00" }),
+    false,
+  );
   assert.equal(plannerItemNeedsOrderStep({ ...base, availableSlots: 1, type: "activity" }), false);
   assert.equal(plannerItemNeedsOrderStep({ ...base, startTime: "09:00", type: "activity" }), false);
   assert.equal(plannerItemNeedsOrderStep({ ...base, endTime: "10:00", type: "meal" }), false);
