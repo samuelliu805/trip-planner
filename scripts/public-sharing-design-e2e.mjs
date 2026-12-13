@@ -22,6 +22,7 @@ import {
   verifyContinuousReaderAndSheet,
 } from "./lib/public-sharing-mobile-gestures.mjs";
 import { verifySharingUx } from "./lib/public-sharing-ux.mjs";
+import { verifyRentalRefresh } from "./lib/public-rental-refresh.mjs";
 import { verifyFirstDayNavigation } from "./lib/public-sharing-navigation.mjs";
 const stage = process.env.PUBLIC_SHARING_DESIGN_STAGE ?? "all";
 assert.ok(
@@ -185,6 +186,7 @@ try {
   if (runs("ux")) await verifySharingUx({ page, app, token, directory });
   if (runs("navigation")) await verifyFirstDayNavigation({ page, app, token });
   if (runs("undated")) await verifyUndatedSharing({ page, app, token, directory });
+  if (runs("table-content")) await verifyRentalRefresh({ page, app, token });
   if (runs("table-content")) await verifyPublicTableContent({ page, app, token });
   if (runs("polish"))
     await verifyEditorialPolish({

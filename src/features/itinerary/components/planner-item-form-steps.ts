@@ -34,6 +34,8 @@ type StepInput = {
   type: ItineraryItemType;
 };
 
+const manualOrderTypes = ["activity", "meal", "car_rental"];
+
 export function plannerItemNeedsOrderStep({
   availableSlots,
   endTime,
@@ -45,7 +47,7 @@ export function plannerItemNeedsOrderStep({
   startTime: string;
   type: ItineraryItemType;
 }) {
-  return ["activity", "meal"].includes(type) && !startTime && !endTime && availableSlots > 1;
+  return manualOrderTypes.includes(type) && !startTime && !endTime && availableSlots > 1;
 }
 
 export function plannerItemSaveAction({
@@ -102,7 +104,7 @@ export function plannerItemFormSteps({
   const { supportsLink, supportsPrice, supportsTime } = itemFormCapabilities(type, carAction);
   const journeyItem = ["flight", "train", "transport"].includes(type);
   const journeySchedule = journey.departureTime || journey.arrivalTime;
-  const manualOrderItem = ["activity", "meal"].includes(type);
+  const manualOrderItem = manualOrderTypes.includes(type);
   const ownTime = supportsTime && !["flight", "train", "transport"].includes(type);
   // Step titles stay one short word so the longest six-step journey still fits a 390px bar.
   const steps: ItemFormStep[] = [

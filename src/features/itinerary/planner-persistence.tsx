@@ -14,10 +14,14 @@ import type {
   DeleteItineraryItemInput,
   UpdateItineraryItemInput,
 } from "./item-schema";
-import type { ItineraryItem } from "./types";
+import type { PlannerHistory } from "./planner-history";
+import type { ItineraryItem, PlannerWorkspace } from "./types";
 
 export type PlannerPersistence = {
   actorType: "anonymous";
+  history: PlannerHistory;
+  currentWorkspace: () => PlannerWorkspace;
+  restoreWorkspace: (workspace: PlannerWorkspace) => void;
   clearItems: (input: ClearItineraryItemsInput) => Promise<void>;
   copyItems: (input: CopyItineraryItemsInput) => Promise<ItineraryItem[]>;
   createItem: (input: CreateItineraryItemInput) => Promise<ItineraryItem>;

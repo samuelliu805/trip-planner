@@ -11,6 +11,47 @@ SET LOCAL ROLE authenticated;
 INSERT INTO nonblocking_state SELECT 'trip',public.create_trip_v3('Nonblocking fixture','UTC','USD','en',2,'2026-10-10','2026-10-11',gen_random_uuid())::text;
 INSERT INTO nonblocking_state SELECT 'variant',id::text FROM public.route_variants WHERE trip_id=(SELECT value::uuid FROM nonblocking_state WHERE name='trip') AND is_primary;
 
+-- Exercise the actual owner RPCs used by planner history on both providers.
+SAVEPOINT rental_history;
+DO $test$
+DECLARE
+  trip uuid:=(SELECT value::uuid FROM nonblocking_state WHERE name='trip');
+  variant uuid:=(SELECT value::uuid FROM nonblocking_state WHERE name='variant');
+  day uuid:=(SELECT id FROM public.trip_days where variant_id=variant and day_number=1);
+  rental uuid:=gen_random_uuid(); museum uuid:=gen_random_uuid(); stepid uuid;
+  token uuid; page jsonb; version_before bigint; item_version bigint;
+  rental_data jsonb := '{"type":"car_rental","title":"Pickup","scheduleKind":"none","details":{"action":"pickup"}}'::jsonb;
+  i integer; old_ref text;
+BEGIN
+  PERFORM public.save_itinerary_item_v3(trip,variant,day,museum,'{"type":"activity","title":"Museum","scheduleKind":"none","details":{}}'::jsonb, '[]'::jsonb, ARRAY[museum], NULL, (SELECT items_version FROM public.trip_days WHERE id=day), museum, NULL);
+  PERFORM public.save_itinerary_item_v3(trip,variant,day,rental,rental_data,'[]'::jsonb,ARRAY[museum,rental],NULL,(SELECT items_version FROM public.trip_days WHERE id=day), rental,NULL);
+  token:=(public.create_share_page_v4(variant,(SELECT version FROM public.route_variants WHERE id=variant),gen_random_uuid())->>'publicToken')::uuid;
+  old_ref:=public.get_public_share_page_v3(token)#>>'{days,0,items,1,ref}';
+  IF old_ref IS NULL THEN RAISE EXCEPTION 'missing rental on public page'; END IF;
+  -- Reorder, undo, redo. Read the same public link after each operation.
+  FOR i IN 1..3 LOOP
+    PERFORM public.reorder_itinerary_items_v2(target_trip_id=>trip,target_day_id=>day,ordered_item_ids=>CASE WHEN i=2 THEN ARRAY[museum,rental] ELSE ARRAY[rental,museum] END,expected_items_version=>(SELECT items_version FROM public.trip_days WHERE id=day),target_operation_id=>gen_random_uuid());
+    page:=public.get_public_share_page_v3(token);
+    IF (page#>>'{days,0,items,0,type}') IS DISTINCT FROM (CASE WHEN i=2 THEN 'activity' ELSE 'car_rental' END) THEN RAISE EXCEPTION 'public order failed at step %',i; END IF;
+  END LOOP;
+  -- Each restore uses a new operation ID and the same item ID. Retry the
+  -- restore with the original operation ID to simulate a lost response.
+  FOR i IN 1..3 LOOP
+    SELECT items_version INTO version_before FROM public.trip_days WHERE id=day;
+    SELECT version INTO item_version FROM public.itinerary_items WHERE id=rental;
+    PERFORM public.delete_itinerary_item_v2(trip,variant,rental,item_version,version_before,gen_random_uuid());
+    IF jsonb_array_length(public.get_public_share_page_v3(token)#>'{days,0,items}')<>1 THEN RAISE EXCEPTION 'delete missing on public page'; END IF;
+    SELECT items_version INTO version_before FROM public.trip_days WHERE id=day;
+    stepid:=gen_random_uuid();
+    PERFORM public.save_itinerary_item_v3(trip,variant,day,rental,rental_data,'[]'::jsonb,ARRAY[rental,museum],NULL,version_before,stepid,NULL);
+    PERFORM public.save_itinerary_item_v3(trip,variant,day,rental,rental_data,'[]'::jsonb,ARRAY[rental,museum],NULL,version_before,stepid,NULL);
+    page:=public.get_public_share_page_v3(token);
+    IF jsonb_array_length(page#>'{days,0,items}')<>2 OR page#>>'{days,0,items,0,ref}' IS DISTINCT FROM old_ref OR page#>>'{days,0,items,0,type}' IS DISTINCT FROM 'car_rental' THEN RAISE EXCEPTION 'restore missing original ref/order'; END IF;
+    IF (SELECT count(*) FROM public.trip_history WHERE trip_id=trip AND operation_id=stepid)<>1 THEN RAISE EXCEPTION 'duplicate restore'; END IF;
+  END LOOP;
+END $test$;
+ROLLBACK TO SAVEPOINT rental_history;
+
 DO $test$
 DECLARE trip uuid:=(SELECT value::uuid FROM nonblocking_state WHERE name='trip');
   variant uuid:=(SELECT value::uuid FROM nonblocking_state WHERE name='variant');
@@ -159,5 +200,35 @@ BEGIN
     OR has_function_privilege('anon','public.create_route_variant_v4(uuid,uuid,text,text,uuid,boolean,bigint,bigint,bigint,bigint,jsonb,jsonb)','EXECUTE')
     OR has_function_privilege('authenticated','app_private.duplicate_route_variant_stable(uuid,uuid,text,text,uuid,jsonb,jsonb)','EXECUTE')
     OR has_function_privilege('anon','public.copy_itinerary_items_v4(uuid,uuid,uuid[],bigint[],uuid[],bigint[],uuid,boolean,bigint,uuid,uuid[])','EXECUTE') THEN RAISE EXCEPTION 'anonymous write RPC exposed'; END IF;
+END $test$;
+-- A write after the publisher's last snapshot (e.g. a deferred trigger)
+-- must be visible to the anonymous reader on the very next request.
+INSERT INTO public.itinerary_items(id,trip_id,variant_id,day_id,type,title,details,sort_order)
+  SELECT gen_random_uuid(), trip_id, variant_id, day_id, 'car_rental', 'Rental', '{"action":"pickup"}', 1
+  FROM public.itinerary_items WHERE day_id=(SELECT value::uuid FROM nonblocking_state WHERE name='day') LIMIT 1;
+DO $test$
+DECLARE
+  token uuid;
+  day uuid:=(SELECT value::uuid FROM nonblocking_state WHERE name='day');
+BEGIN
+  SELECT public_token INTO STRICT token FROM public.public_itinerary_links WHERE variant_id=(SELECT value::uuid FROM nonblocking_state WHERE name='variant');
+  PERFORM set_config('test.share_token', token::text, true);
+  UPDATE public.itinerary_items SET sort_order=CASE WHEN type='car_rental' THEN 0 ELSE 1 END WHERE day_id=day;
+END $test$;
+SET LOCAL ROLE anon;
+DO $test$
+DECLARE page jsonb:=public.get_public_share_page_v3(current_setting('test.share_token')::uuid);
+BEGIN
+  IF page #>> '{days,0,items,0,type}' IS DISTINCT FROM 'car_rental'
+    OR page #>> '{days,0,items,1,title}' IS DISTINCT FROM 'Copy source'
+  THEN RAISE EXCEPTION 'public refresh missed live rental order'; END IF;
+END $test$;
+RESET ROLE;
+UPDATE public.public_itinerary_links SET revoked_at=now() WHERE public_token=current_setting('test.share_token')::uuid;
+SET LOCAL ROLE anon;
+DO $test$
+BEGIN
+  IF public.get_public_share_page_v3(current_setting('test.share_token')::uuid) IS DISTINCT FROM '{"available":false}'::jsonb
+  THEN RAISE EXCEPTION 'revoked page is readable'; END IF;
 END $test$;
 ROLLBACK;

@@ -1,4 +1,5 @@
 "use client";
+import { HistoryMenuItems } from "./planner-history-menu";
 
 import { ClipboardPaste, Copy, Pencil, Plus, Trash2, ListOrdered } from "lucide-react";
 
@@ -45,6 +46,7 @@ export function PlannerCellContextMenu({
 }) {
   return (
     <ContextMenuContent>
+      <HistoryMenuItems context />
       <ContextMenuItem disabled={!canReorder} onSelect={onReorder}>
         <ListOrdered className="size-4" /> <T message="Reorder day events" />
       </ContextMenuItem>

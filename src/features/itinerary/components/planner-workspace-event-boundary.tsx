@@ -1,5 +1,6 @@
 "use client";
 
+import { PlannerHistoryProvider } from "./planner-history-provider";
 import type { Dispatch, ReactNode, SetStateAction } from "react";
 
 import {
@@ -23,6 +24,8 @@ function editableTarget(target: EventTarget | null) {
 
 export function PlannerWorkspaceEventBoundary({
   children,
+  historyDisabled,
+  onHistoryMove,
   clipboardPayload,
   internalClipboard,
   onClearRequest,
@@ -32,6 +35,8 @@ export function PlannerWorkspaceEventBoundary({
   setInternalClipboard,
 }: {
   children: ReactNode;
+  historyDisabled: boolean;
+  onHistoryMove: () => void;
   clipboardPayload: () => PlannerClipboard | null;
   internalClipboard: PlannerClipboard | null;
   onClearRequest: () => void;
@@ -77,7 +82,9 @@ export function PlannerWorkspaceEventBoundary({
         void pastePayload(payload);
       }}
     >
-      {children}
+      <PlannerHistoryProvider disabled={historyDisabled} onMove={onHistoryMove}>
+        {children}
+      </PlannerHistoryProvider>
     </div>
   );
 }

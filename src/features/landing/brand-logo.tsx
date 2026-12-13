@@ -26,7 +26,7 @@ function trailPaths(inverse: boolean) {
 
 export function BrandMark() {
   return (
-    <svg aria-hidden="true" width="48" height="32" viewBox="0 0 240 160">
+    <svg aria-hidden="true" width="48" height="32" viewBox="-12 -8 264 176">
       {trailPaths(false)}
     </svg>
   );
@@ -46,10 +46,10 @@ export function BrandArtwork({
       aria-hidden="true"
       width={width}
       height={(width * 160) / 784}
-      viewBox="0 0 784 160"
+      viewBox={primary ? "0 0 784 160" : "-32 -7 848 174"}
       xmlns="http://www.w3.org/2000/svg"
     >
-      {trailPaths(inverse)}
+      <g transform={primary ? undefined : "translate(0 8) scale(0.9)"}>{trailPaths(inverse)}</g>
       <g
         fill={inverse ? "#f9f7f4" : "#0f172a"}
         fillRule="evenodd"

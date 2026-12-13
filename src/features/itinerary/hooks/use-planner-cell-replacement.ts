@@ -3,6 +3,8 @@
 import { useQueryClient } from "@tanstack/react-query";
 import type { Dispatch, SetStateAction } from "react";
 
+import { usePlannerOutbox } from "../planner-outbox-provider";
+import { usePlannerPersistence } from "../planner-persistence";
 import { useCopyItineraryItems } from "../day-mutations";
 import { isMatrixVisibleItem } from "../flight-endpoints";
 import { plannerQueryKey } from "../planner-query";
@@ -25,6 +27,8 @@ export function usePlannerCellReplacement({
   withRequestPending: <T>(request: () => Promise<T>) => Promise<T>;
 }) {
   const queryClient = useQueryClient();
+  const runtime = usePlannerOutbox();
+  const persistence = usePlannerPersistence();
   const variantId = workspace.variant.id;
   const copyMutation = useCopyItineraryItems(tripId, variantId);
 
@@ -70,6 +74,8 @@ export function usePlannerCellReplacement({
         grouped.set(targetDay.id, group);
       }
       setInteractionConflict(false);
+      const group = runtime?.history ?? persistence?.history;
+      group?.group(true);
       try {
         const replacedIds = new Set(
           replacements.flatMap(({ replacedItems }) => replacedItems.map(({ id }) => id)),
@@ -130,6 +136,8 @@ export function usePlannerCellReplacement({
         setInteractionError(
           error instanceof Error ? error.message : "The destination cells could not be replaced.",
         );
+      } finally {
+        group?.group(false);
       }
     });
   }

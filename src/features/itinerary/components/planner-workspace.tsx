@@ -92,6 +92,8 @@ function PlannerWorkspaceVariant(
 
   return (
     <PlannerWorkspaceEventBoundary
+      historyDisabled={Boolean(c.editor) || c.mutating}
+      onHistoryMove={() => setItemSaveFeedback(undefined)}
       clipboardPayload={c.clipboard.clipboardPayload}
       internalClipboard={c.clipboard.internalClipboard}
       onClearRequest={c.requestClearSelection}
