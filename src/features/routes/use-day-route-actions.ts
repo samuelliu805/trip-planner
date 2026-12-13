@@ -11,6 +11,7 @@ import { newTelemetryOperationId } from "@/lib/telemetry/product";
 import { captureBrowserProductEvent } from "@/lib/telemetry/product-client";
 
 import type { FixedDayRouteDraft } from "./day-route-order";
+import { routeTaskState } from "./route-task-queue";
 import { useRouteTasks } from "./use-route-tasks";
 import { dayRouteInputSnapshot } from "./input-snapshot";
 import { validateDayRouteDraft } from "./route-config";
@@ -51,19 +52,22 @@ export function useDayRouteActions({
 }) {
   const queryClient = useQueryClient();
   const runtime = useRouteTasks(tripId, variantId);
-  const operations =
-    runtime?.queue.operations.filter((op) => op.resources.includes(activeDay?.id ?? "")) ?? [];
-  const pending = operations.some((op) => op.status === "queued" || op.status === "sending");
-  const failure = operations.find((op) => op.status === "failed" || op.status === "conflict");
+  const task = routeTaskState(runtime?.queue, activeDay?.id ?? "");
 
   async function reloadLatest() {
     if (!activeDay) return;
-    await queryClient.refetchQueries({
-      queryKey: plannerQueryKey(tripId, variantId),
-      type: "active",
-    });
-    setConflictDayId(undefined);
-    setError(undefined);
+    try {
+      if (task.failure?.status === "conflict") await runtime?.reloadConflict(task.failure.id);
+      else
+        await queryClient.refetchQueries({
+          queryKey: plannerQueryKey(tripId, variantId),
+          type: "active",
+        });
+      setConflictDayId(undefined);
+      setError(undefined);
+    } catch (error) {
+      setError(error instanceof Error ? error.message : "The saved route could not be recovered.");
+    }
   }
 
   async function persistAndCalculate(value: FixedDayRouteDraft | null) {
@@ -163,5 +167,11 @@ export function useDayRouteActions({
     }
   }
 
-  return { clearRoute, pending, failure, persistAndCalculate, reloadLatest };
+  return {
+    clearRoute,
+    pending: task.pending,
+    failure: task.failure ?? (task.error ? { error: task.error, status: "failed" } : undefined),
+    persistAndCalculate,
+    reloadLatest,
+  };
 }

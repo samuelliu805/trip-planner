@@ -13,6 +13,7 @@ import { captureBrowserProductEvent } from "@/lib/telemetry/product-client";
 import { usePlannerPersistence } from "@/features/itinerary/planner-persistence";
 
 import { isOverviewRouteLeg, type OverviewStage } from "./overview";
+import { routeTaskState } from "./route-task-queue";
 import { useRouteTasks } from "./use-route-tasks";
 import { overviewTaskKey } from "./route-task-runtime";
 import { matchingOverviewResults, type OverviewTaskResult } from "./overview-results";
@@ -96,12 +97,10 @@ export function useOverviewRoute(
     ),
     ...durableLegs,
   ].sort((a, b) => a.position - b.position);
-  const operations =
-    runtime?.queue.operations.filter(
-      (op) =>
-        (op.intent as { kind: string; stageKey?: string }).kind === "overview" &&
-        (op.intent as { stageKey?: string }).stageKey === stageKey,
-    ) ?? [];
+  const task = routeTaskState(runtime?.queue, "overview", {
+    stageKey,
+    generation: currentState.generation ?? 0,
+  });
 
   function updateState(updater: (current: OverviewRouteState) => OverviewRouteState) {
     local.set("states", (states) => ({
@@ -186,11 +185,8 @@ export function useOverviewRoute(
     calculate,
     calculatedLegs,
     editing,
-    error:
-      currentState.error ??
-      operations.find((op) => op.status === "failed" || op.status === "conflict")?.error ??
-      local.error,
-    pending: operations.some((op) => op.status === "queued" || op.status === "sending"),
+    error: currentState.error ?? task.error ?? local.error,
+    pending: task.pending,
     reset: () => {
       updateState((current) => ({
         calculatedLegs: [],

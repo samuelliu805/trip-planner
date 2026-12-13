@@ -1725,6 +1725,262 @@ try {
     },
     secondPlan,
   );
+  for (const kind of ["day", "overview"]) {
+    await scenario(
+      `route recovery retries a failed ${kind} calculation from the map without queueing behind it`,
+      async (page) => {
+        await routesReady(page);
+        const button = page
+          .locator(`[data-${kind}-panel]`)
+          .getByRole("button", { name: "Compute route", exact: true });
+        fault = 503;
+        await button.click();
+        await page.waitForFunction(() => window.__routes.queue.operations[0]?.status === "failed");
+        const first = await page.evaluate(() => window.__routes.queue.operations[0].id);
+        await button.click();
+        await page.waitForFunction(() => !window.__routes.queue.operations.length, null, {
+          timeout: 4000,
+        });
+        assert.equal(await button.locator(".animate-spin").count(), 0);
+        const requests = calls.filter(
+          (call) => call.kind === (kind === "day" ? "save-route" : "overview-route"),
+        );
+        assert.deepEqual(
+          requests.map((call) => call.input.operationId),
+          [first, first],
+        );
+        if (kind === "day") assert.equal(workspace.routePlans[0].calculation.version, 1);
+        else assert.equal(await page.locator("[data-overview-count]").textContent(), "1");
+      },
+      routePlaces,
+    );
+  }
+  await scenario(
+    "route recovery unblocks an old failed calculation and its queued duplicate after reload",
+    async (page) => {
+      await routesReady(page);
+      let interrupted;
+      await page.route("**/mock", async (route) => {
+        const call = route.request().postDataJSON();
+        if (call.kind !== "calculate-route" || interrupted) return route.continue();
+        interrupted = call.input;
+        await route.fulfill({ status: 503 });
+      });
+      const button = page
+        .locator("[data-day-panel]")
+        .getByRole("button", { name: "Compute route" });
+      await button.click();
+      await page.waitForFunction(() => window.__routes.queue.operations[0]?.status === "failed");
+      // Simulate a second click persisted by an older client while the first was blocked.
+      await page.evaluate(() => {
+        const queue = window.__routes.queue;
+        const first = queue.operations[0];
+        const intent = structuredClone(first.intent);
+        intent.input.operationId = crypto.randomUUID();
+        intent.calculateOperationId = crypto.randomUUID();
+        queue.enqueue(intent.input.operationId, first.resources, intent, [first.id]);
+      });
+      await page.reload();
+      await page.waitForFunction(() => window.__runtime);
+      await routesReady(page);
+      assert.equal(await button.isEnabled(), true);
+      assert.equal(await button.locator(".animate-spin").count(), 0);
+      assert.equal(calls.filter((call) => call.kind === "calculate-route").length, 0);
+      await button.click();
+      await routesSynced(page);
+      const calculated = calls.filter((call) => call.kind === "calculate-route");
+      assert.deepEqual(
+        calculated.map((call) => call.input),
+        [interrupted],
+      );
+      assert.equal(calls.filter((call) => call.kind === "save-route").length, 1);
+      assert.equal(workspace.routePlans[0].calculation.version, 1);
+    },
+    routePlaces,
+  );
+  await scenario(
+    "route recovery uses the confirmed version and new mode when replacing a failed save",
+    async (page) => {
+      await routesReady(page);
+      fault = 503;
+      await page.locator("[data-day-panel]").getByRole("button", { name: "Compute route" }).click();
+      await page.waitForFunction(() => window.__routes.queue.operations[0]?.status === "failed");
+      await page.getByRole("button", { name: "Edit day route", exact: true }).click();
+      await page.getByRole("button", { name: "Day taxi", exact: true }).click();
+      await page.getByRole("button", { name: "Calculate day", exact: true }).click();
+      await routesSynced(page);
+      const saves = calls.filter((call) => call.kind === "save-route");
+      assert.equal(saves.length, 2);
+      assert.notEqual(saves[0].input.operationId, saves[1].input.operationId);
+      assert.equal(saves[1].input.expectedVersion, 0);
+      assert.equal(workspace.routePlans[0].legs[0].mode, "taxi");
+      assert.equal(calls.filter((call) => call.kind === "calculate-route").length, 1);
+    },
+    routePlaces,
+  );
+  await scenario(
+    "route recovery requires explicit reload after a day conflict and never calculates on reload",
+    async (page) => {
+      await routesReady(page);
+      const panel = page.locator("[data-day-panel]");
+      const button = panel.getByRole("button", { name: "Compute route" });
+      fault = 409;
+      await button.click();
+      await panel.getByRole("button", { name: "Reload latest" }).waitFor();
+      await button.click();
+      assert.equal(await button.isEnabled(), true);
+      assert.equal(await page.evaluate(() => window.__routes.queue.operations.length), 1);
+      await panel.getByRole("button", { name: "Reload latest" }).click();
+      await routesSynced(page);
+      assert.equal(calls.filter((call) => call.kind === "save-route").length, 1);
+      assert.equal(calls.filter((call) => call.kind === "calculate-route").length, 0);
+      await button.click();
+      await routesSynced(page);
+      assert.equal(workspace.routePlans[0].calculation.version, 1);
+    },
+    routePlaces,
+  );
+  await scenario(
+    "route recovery keeps a single offline request without a spinner and sends once on reconnect",
+    async (page, context) => {
+      await routesReady(page);
+      const panel = page.locator("[data-overview-panel]");
+      const button = panel.getByRole("button", { name: "Compute route" });
+      await context.setOffline(true);
+      await page.waitForFunction(() => !navigator.onLine);
+      await button.click();
+      await panel.getByText(/will continue when you are online/).waitFor({ timeout: 3500 });
+      assert.equal(await button.locator(".animate-spin").count(), 0);
+      await button.click();
+      assert.equal(await page.evaluate(() => window.__routes.queue.operations.length), 1);
+      await context.setOffline(false);
+      await routesSynced(page);
+      assert.equal(calls.filter((call) => call.kind === "overview-route").length, 1);
+    },
+    routePlaces,
+  );
+  await scenario(
+    "route recovery times out an unresponsive save without launching a late paid calculation",
+    async (page) => {
+      await routesReady(page);
+      const held = Promise.withResolvers();
+      let intercepted = false;
+      await page.route("**/mock", async (route) => {
+        if (intercepted || route.request().postDataJSON().kind !== "save-route")
+          return route.continue();
+        intercepted = true;
+        held.resolve(route);
+      });
+      await page.clock.install();
+      const panel = page.locator("[data-day-panel]");
+      const button = panel.getByRole("button", { name: "Compute route" });
+      await button.click();
+      await button.locator(".animate-spin").waitFor();
+      await page.clock.fastForward(31000);
+      await panel.getByText(/route request timed out/).waitFor({ timeout: 3500 });
+      assert.equal(await button.isEnabled(), true);
+      await (await held.promise).continue();
+      await page.waitForLoadState("networkidle");
+      assert.equal(calls.filter((call) => call.kind === "calculate-route").length, 0);
+      await button.click();
+      await routesSynced(page);
+      const saves = calls.filter((call) => call.kind === "save-route");
+      assert.equal(saves.length, 2);
+      assert.deepEqual(saves[0].input, saves[1].input);
+      assert.equal(calls.filter((call) => call.kind === "calculate-route").length, 1);
+    },
+    routePlaces,
+  );
+  await scenario(
+    "route recovery bounds a stalled provider call and ignores its late result until explicit retry",
+    async (page) => {
+      await routesReady(page);
+      const held = Promise.withResolvers();
+      let intercepted = false;
+      const requests = [];
+      await page.route("**/mock", async (route) => {
+        const call = route.request().postDataJSON();
+        if (call.kind !== "overview-route") return route.continue();
+        requests.push(call.input);
+        if (intercepted) return route.continue();
+        intercepted = true;
+        held.resolve(route);
+      });
+      await page.clock.install();
+      const panel = page.locator("[data-overview-panel]");
+      const button = panel.getByRole("button", { name: "Compute route" });
+      const request = page.waitForRequest(
+        (req) => req.url().endsWith("/mock") && req.postDataJSON().kind === "overview-route",
+      );
+      await button.click();
+      await request;
+      await button.locator(".animate-spin").waitFor();
+      await page.clock.fastForward(43000);
+      await panel.getByText(/route request timed out/).waitFor({ timeout: 3500 });
+      assert.equal(await button.isEnabled(), true);
+      await (await held.promise).continue();
+      await page.waitForLoadState("networkidle");
+      assert.equal(await page.locator("[data-overview-count]").textContent(), "0");
+      assert.equal(requests.length, 1);
+      await button.click();
+      await routesSynced(page);
+      assert.equal(requests.length, 2);
+      assert.deepEqual(requests[0], requests[1]);
+      assert.equal(await page.locator("[data-overview-count]").textContent(), "1");
+    },
+    routePlaces,
+  );
+  await scenario(
+    "route recovery waits for an itinerary edit without duplicating requests or bypassing a failed parent",
+    async (page) => {
+      await routesReady(page);
+      const held = Promise.withResolvers();
+      let intercepted = false;
+      await page.route("**/mock", async (route) => {
+        if (intercepted || route.request().postDataJSON().kind !== "update")
+          return route.continue();
+        intercepted = true;
+        held.resolve(route);
+      });
+      await page.evaluate(() => {
+        const workspace = window.__runtime.project();
+        const day = workspace.days[0];
+        const item = day.items[0];
+        window.__runtime.accept({
+          kind: "update",
+          input: {
+            tripId: workspace.variant.trip_id,
+            variantId: workspace.variant.id,
+            dayId: day.id,
+            id: item.id,
+            type: item.type,
+            title: "New route stop title",
+            details: {},
+            expectedItemsVersion: day.items_version,
+            expectedVersion: item.version,
+            operationId: crypto.randomUUID(),
+          },
+        });
+      });
+      const panel = page.locator("[data-overview-panel]");
+      const button = panel.getByRole("button", { name: "Compute route" });
+      await button.click();
+      await panel.getByText(/Waiting for itinerary changes/).waitFor({ timeout: 3500 });
+      assert.equal(await button.locator(".animate-spin").count(), 0);
+      await (await held.promise).fulfill({ status: 503 });
+      await page.waitForFunction(() => window.__runtime.queue.operations[0]?.status === "failed");
+      await button.click();
+      assert.equal(await page.evaluate(() => window.__routes.queue.operations.length), 1);
+      assert.equal(calls.filter((call) => call.kind === "overview-route").length, 0);
+      await page.evaluate(() =>
+        window.__runtime.queue.retry(window.__runtime.queue.operations[0].id),
+      );
+      await synced(page);
+      await routesSynced(page);
+      assert.equal(calls.filter((call) => call.kind === "overview-route").length, 1);
+    },
+    routePlaces,
+  );
   await scenario(
     "day route slow calculation preserves newer configuration across close and refresh",
     async (page) => {

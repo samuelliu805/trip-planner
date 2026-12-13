@@ -1,4 +1,11 @@
 export const routesVariantsZhCN: Record<string, string> = {
+  "Waiting for itinerary changes to sync. Check your connection and sync status.":
+    "正在等待行程改动同步，请检查网络连接和同步状态。",
+  "Your route is queued and will continue when you are online.":
+    "路线已排队，恢复网络后会继续计算。",
+  "The route request timed out. Please retry.": "路线请求超时，请重试。",
+  "Reload the latest route before calculating again.": "请先重新加载最新路线，再重新计算。",
+  "Wait for the current route request to finish.": "请等待当前路线请求完成。",
   "Select two different mapped places to calculate a route.":
     "选择两个不同的地图地点即可计算路线。",
   "This Plan could not be loaded.": "无法加载该方案。",
