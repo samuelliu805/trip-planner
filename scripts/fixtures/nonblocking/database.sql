@@ -160,4 +160,34 @@ BEGIN
     OR has_function_privilege('authenticated','app_private.duplicate_route_variant_stable(uuid,uuid,text,text,uuid,jsonb,jsonb)','EXECUTE')
     OR has_function_privilege('anon','public.copy_itinerary_items_v4(uuid,uuid,uuid[],bigint[],uuid[],bigint[],uuid,boolean,bigint,uuid,uuid[])','EXECUTE') THEN RAISE EXCEPTION 'anonymous write RPC exposed'; END IF;
 END $test$;
+-- A write after the publisher's last snapshot (e.g. a deferred trigger)
+-- must be visible to the anonymous reader on the very next request.
+INSERT INTO public.itinerary_items(id,trip_id,variant_id,day_id,type,title,details,sort_order)
+  SELECT gen_random_uuid(), trip_id, variant_id, day_id, 'car_rental', 'Rental', '{"action":"pickup"}', 1
+  FROM public.itinerary_items WHERE day_id=(SELECT value::uuid FROM nonblocking_state WHERE name='day') LIMIT 1;
+DO $test$
+DECLARE
+  token uuid;
+  day uuid:=(SELECT value::uuid FROM nonblocking_state WHERE name='day');
+BEGIN
+  SELECT public_token INTO STRICT token FROM public.public_itinerary_links WHERE variant_id=(SELECT value::uuid FROM nonblocking_state WHERE name='variant');
+  PERFORM set_config('test.share_token', token::text, true);
+  UPDATE public.itinerary_items SET sort_order=CASE WHEN type='car_rental' THEN 0 ELSE 1 END WHERE day_id=day;
+END $test$;
+SET LOCAL ROLE anon;
+DO $test$
+DECLARE page jsonb:=public.get_public_share_page_v3(current_setting('test.share_token')::uuid);
+BEGIN
+  IF page #>> '{days,0,items,0,type}' IS DISTINCT FROM 'car_rental'
+    OR page #>> '{days,0,items,1,title}' IS DISTINCT FROM 'Copy source'
+  THEN RAISE EXCEPTION 'public refresh missed live rental order'; END IF;
+END $test$;
+RESET ROLE;
+UPDATE public.public_itinerary_links SET revoked_at=now() WHERE public_token=current_setting('test.share_token')::uuid;
+SET LOCAL ROLE anon;
+DO $test$
+BEGIN
+  IF public.get_public_share_page_v3(current_setting('test.share_token')::uuid) IS DISTINCT FROM '{"available":false}'::jsonb
+  THEN RAISE EXCEPTION 'revoked page is readable'; END IF;
+END $test$;
 ROLLBACK;
