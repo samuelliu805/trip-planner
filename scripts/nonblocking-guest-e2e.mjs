@@ -17,6 +17,11 @@ try {
   page = await context.newPage();
   page.setDefaultTimeout(30_000);
   page.setDefaultNavigationTimeout(90_000);
+  const alerts = [];
+  page.on("dialog", async (dialog) => {
+    alerts.push(dialog.message());
+    await dialog.accept();
+  });
   page.on("pageerror", (error) => errors.push(error.message));
   await page.goto(`${app.baseUrl}/guest`);
   await page.locator("[data-guest-planner]").waitFor();
@@ -114,10 +119,80 @@ try {
     true,
   );
   await page.keyboard.press("Escape");
+  const menu = (name) => page.getByRole("menuitem", { name, exact: true });
+  const openMenu = () => page.getByRole("button", { name: "Trip menu", exact: true }).click();
+  const waitTitles = (...titles) =>
+    page.waitForFunction(
+      (expected) =>
+        JSON.stringify(
+          JSON.parse(
+            localStorage.getItem("trip-planner:guest-trip:global:active"),
+          ).workspace.days[0].items.map((row) => row.title),
+        ) === JSON.stringify(expected),
+      titles,
+    );
+  const a = "离线徒步 A",
+    b = "离线徒步 B";
+  await page.keyboard.press("Control+z");
+  await waitTitles(a, b);
+  await page.reload();
+  await page.locator("[data-guest-planner]").waitFor();
+  await openMenu();
+  assert.ok(await menu("Undo").isEnabled());
+  await menu("Redo").click();
+  await waitTitles(b, a);
+  await page.locator('[data-cell^="0-"]').last().click({ button: "right" });
+  assert.ok(await menu("Redo").isDisabled());
+  await menu("Undo").click();
+  await waitTitles(a, b);
+  await page.keyboard.press("Meta+z");
+  await waitTitles(a);
+  await page.keyboard.press("Meta+Shift+z");
+  await waitTitles(a, b);
+  await page.keyboard.press("Control+Shift+z");
+  await waitTitles(b, a);
+  await page.keyboard.press("Control+z");
+  await waitTitles(a, b);
+  await openMenu();
+  await menu("Add day at end").click();
+  await page.locator('[data-guest-save-state="saved"]').first().waitFor();
+  await openMenu();
+  assert.ok(await menu("Redo").isDisabled());
+  await page.keyboard.press("Escape");
+  assert.deepEqual(alerts, []);
+  // Simulate a different tab editing a row owned by an older history entry.
+  await page.evaluate(() => {
+    const key = "trip-planner:guest-trip:global:active";
+    const draft = JSON.parse(localStorage.getItem(key));
+    draft.workspace.days[0].items[1].title = "Remote edit";
+    draft.revision++;
+    localStorage.setItem(key, JSON.stringify(draft));
+  });
+  await page.reload();
+  await page.locator("[data-guest-planner]").waitFor();
+  await openMenu();
+  assert.equal(alerts.length, 1);
+  assert.match(alerts[0], /history was cleared/);
+  assert.ok(await menu("Undo").isDisabled());
+  assert.ok(await menu("Redo").isDisabled());
+  await page.keyboard.press("Escape");
+  await waitTitles(a, "Remote edit");
+  await page.locator('[data-cell="0-4"]').click();
+  await page.getByRole("button", { name: "Add car rental on day 1", exact: true }).click();
+  await page.getByRole("button", { name: "Confirm order", exact: true }).click();
+  await page.getByRole("button", { name: "Move here", exact: true }).first().click();
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await waitTitles("Pickup", a, "Remote edit");
+  await page.keyboard.press("Control+z");
+  await waitTitles(a, "Remote edit");
   await page.getByRole("button", { name: "Ideas & Options", exact: true }).click();
   const quick = page.getByPlaceholder("Paste a link or write an idea", { exact: true });
   await quick.fill("尚未保存的中文 Idea");
   await page.getByRole("button", { name: "Plan", exact: true }).click();
+  await openMenu();
+  assert.ok(await menu("Undo").isDisabled());
+  assert.ok(await menu("Redo").isDisabled());
+  await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Ideas & Options", exact: true }).click();
   assert.equal(await quick.inputValue(), "尚未保存的中文 Idea");
   await page.reload();
@@ -126,7 +201,7 @@ try {
   assert.equal(await quick.inputValue(), "尚未保存的中文 Idea");
   assert.deepEqual(errors, []);
   console.log(
-    "PASS actual Guest route: loaded offline editing, Save & add another, unsaved-field refresh recovery, explicit settings Save, day-header and cell reorder, shared map/editor pane, Plan/Ideas switch and reload.",
+    "PASS actual Guest route: loaded offline editing, Save & add another, unsaved-field refresh recovery, explicit settings Save, day-header and cell reorder, rental order, undo/redo shortcuts and menus, refresh, branch and conflict handling, shared map/editor pane, Plan/Ideas switch and reload.",
   );
 } catch (error) {
   primaryFailure = error;

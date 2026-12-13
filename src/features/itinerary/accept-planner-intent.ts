@@ -1,3 +1,4 @@
+import type { PlannerHistory } from "./planner-history";
 import { DurableOutbox } from "../editing/outbox";
 import { dayIds, dayEditSnapshot, isStructureIntent } from "./structure-sync";
 import { intentItemIds, type PlannerSyncIntent } from "./sync-operation";
@@ -17,7 +18,7 @@ import {
 } from "./day-schema";
 import { canonicalActivityOrderIds } from "./activity-order";
 import { tripSyncQueues } from "../editing/sync-registry";
-import { itemEditableSnapshot } from "./item-editable-snapshot";
+import { localItemSnapshot } from "./item-editable-snapshot";
 import type { ApplicationProjection } from "../research/application-projection";
 import { bindApplicationProjectionParents } from "../research/application-projection-parents";
 const json = (value: unknown) => JSON.parse(JSON.stringify(value));
@@ -26,7 +27,7 @@ type AcceptedPlannerContext = {
   storage: Storage;
   checkpointKey: string;
   confirmed: PlannerWorkspace;
-  tripId: string;
+  history?: PlannerHistory;
   variantId: string;
   queue: DurableOutbox;
   project: () => PlannerWorkspace;
@@ -185,7 +186,7 @@ export function acceptPlannerIntent(context: AcceptedPlannerContext, intent: Pla
       workspace.days
         .flatMap((day) => day.items)
         .filter((item) => intent.input.itemIds.includes(item.id))
-        .map((item) => [item.id, itemEditableSnapshot(item)]),
+        .map((item) => [item.id, localItemSnapshot(item)]),
     );
   }
   if (intent.kind === "update" || intent.kind === "delete") {
@@ -197,7 +198,7 @@ export function acceptPlannerIntent(context: AcceptedPlannerContext, intent: Pla
     if (dependencies.length) {
       intent.input.expectedVersion = item.version;
       intent.followsLocal = true;
-      intent.beforeItem = itemEditableSnapshot(item);
+      intent.beforeItem = localItemSnapshot(item);
     }
   }
   const dayId = "dayId" in intent.input ? intent.input.dayId : undefined;
@@ -224,6 +225,7 @@ export function acceptPlannerIntent(context: AcceptedPlannerContext, intent: Pla
         ] as string[]);
   context.queue.enqueue(intent.input.operationId, resources, json(intent), dependencies);
   const projected = context.project();
+  context.history?.record(workspace, projected, intent.input.operationId);
   context.publish();
   return projected;
 }

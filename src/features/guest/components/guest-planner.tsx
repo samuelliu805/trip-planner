@@ -17,6 +17,8 @@ import { captureBrowserProductEvent } from "@/lib/telemetry/product-client";
 import { claimGuestTrip } from "../actions";
 import { claimCurrentGuestDraft, transferGuestEditorDrafts } from "../claim-continuation";
 import { guestDaysForCount } from "../defaults";
+import { PlannerHistory } from "../../itinerary/planner-history";
+import { withTripDates } from "../mutation-draft-helpers";
 import { GuestDraftMutations } from "../mutations";
 import type { GuestIntent, GuestRegion, GuestTripDraft } from "../schema";
 import { useGuestDraft } from "../use-guest-draft";
@@ -50,7 +52,18 @@ export function GuestPlanner({
   const [claimPending, setClaimPending] = useState(false);
   const [section, setSection] = useState<"plan" | "ideas">("plan");
   const automaticClaimStarted = useRef(false);
-  const mutations = useMemo(() => new GuestDraftMutations(local.commit), [local.commit]);
+  const [history] = useState(() => new PlannerHistory());
+  const { commit, getCurrentDraft } = local;
+  const mutations = useMemo(
+    () =>
+      new GuestDraftMutations((update) => {
+        const before = getCurrentDraft()!;
+        const after = commit(update);
+        history.record(before.workspace, after.workspace);
+        return after;
+      }),
+    [commit, getCurrentDraft, history],
+  );
   const activeDraftId = local.draft?.draftId;
 
   useEffect(() => {
@@ -88,6 +101,11 @@ export function GuestPlanner({
   const persistence = useMemo<PlannerPersistence>(
     () => ({
       actorType: "anonymous",
+      history,
+      currentWorkspace: () => getCurrentDraft()!.workspace,
+      restoreWorkspace: (workspace) => {
+        commit((draft) => withTripDates(draft, workspace.days));
+      },
       clearItems: (input) => mutations.clearItems(input),
       copyItems: (input) => mutations.copyItems(input),
       createItem: (input) => mutations.createItem(input),
@@ -98,7 +116,7 @@ export function GuestPlanner({
       requestAccountFeature,
       updateItem: (input) => mutations.updateItem(input),
     }),
-    [mutations, requestAccountFeature],
+    [mutations, requestAccountFeature, history, commit, getCurrentDraft],
   );
 
   const importDraft = useCallback(

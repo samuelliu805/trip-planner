@@ -1,3 +1,4 @@
+import { PlannerHistoryProvider } from "../../../src/features/itinerary/components/planner-history-provider";
 import React from "react";
 import { createRoot } from "react-dom/client";
 import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
@@ -300,7 +301,9 @@ function OwnedEditorFixture() {
       >
         <div style={{ height: "100dvh", display: "flex", flexDirection: "column" }}>
           <PlannerEditorDock>
-            <EditorFixture />
+            <PlannerHistoryProvider disabled={false} onMove={() => {}}>
+              <EditorFixture />
+            </PlannerHistoryProvider>
           </PlannerEditorDock>
         </div>
       </PlannerOutboxProvider>

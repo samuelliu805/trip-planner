@@ -1,7 +1,7 @@
 import { SyncFailure, type OutboxOperation } from "../editing/outbox.ts";
 import { canonicalActivityOrderIds, insertedActivityOrderIds } from "./activity-order.ts";
 import { dayEditSnapshot, dayIds } from "./structure-sync.ts";
-import { itemEditableSnapshot } from "./item-editable-snapshot.ts";
+import { itemEditableSnapshot, matchesLocalSnapshot } from "./item-editable-snapshot.ts";
 import type { PlannerSyncIntent } from "./sync-operation.ts";
 import type { PlannerWorkspace } from "./types";
 
@@ -37,7 +37,7 @@ export function prepareSyncIntent(
       for (let index = 0; index < intent.input.itemIds.length; index++) {
         const id = intent.input.itemIds[index];
         const item = confirmed.days.flatMap((day) => day.items).find((item) => item.id === id);
-        if (!item || itemEditableSnapshot(item) !== intent.beforeItems[id])
+        if (!item || !matchesLocalSnapshot(item, intent.beforeItems[id]))
           conflict("A selected item changed elsewhere.");
         intent.input.itemVersions[index] = item.version;
       }
@@ -77,7 +77,11 @@ export function prepareSyncIntent(
   if (intent.kind === "create")
     intent.input.orderedItemIds = insertedActivityOrderIds(
       day.items,
-      { id: intent.input.operationId, type: intent.input.type, sort_order: day.items.length },
+      {
+        id: intent.input.restoreItemId ?? intent.input.operationId,
+        type: intent.input.type,
+        sort_order: day.items.length,
+      },
       intent.input.insertAfterItemId,
     );
   if (intent.kind === "update" || intent.kind === "delete") {
@@ -86,8 +90,7 @@ export function prepareSyncIntent(
       .find((item) => item.id === intent.input.id);
     if (!item) conflict("The edited item was removed.");
     if (intent.followsLocal && intent.beforeItem) {
-      if (itemEditableSnapshot(item) !== intent.beforeItem)
-        conflict("This item changed elsewhere.");
+      if (!matchesLocalSnapshot(item, intent.beforeItem)) conflict("This item changed elsewhere.");
       intent.input.expectedVersion = item.version;
     }
     if (intent.kind === "update")

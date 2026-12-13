@@ -281,7 +281,7 @@ export function useGuestDraft(region: GuestRegion, deferInitialSave = false) {
   );
 
   return {
-    getCurrentDraft: () => draftRef.current,
+    getCurrentDraft: useCallback(() => draftRef.current, []),
     commit,
     draft,
     flush,

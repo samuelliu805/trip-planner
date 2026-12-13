@@ -43,7 +43,7 @@ export function intentItemIds(intent: PlannerSyncIntent) {
       ...(intent.input.replaceTargetItemIds ?? []),
       ...(intent.input.copiedItemIds ?? []),
     ];
-  if (intent.kind === "create") return [intent.input.operationId];
+  if (intent.kind === "create") return [intent.input.restoreItemId ?? intent.input.operationId];
   if (intent.kind === "clear") return intent.input.itemIds;
   if (intent.kind === "reorder") return intent.input.items.map(({ id }) => id);
   return [intent.input.id];
@@ -53,7 +53,7 @@ export function optimisticSavedItem(
   input: CreateItineraryItemInput | UpdateItineraryItemInput,
   existing?: ItineraryItem,
 ): ItineraryItem {
-  const id = "id" in input ? input.id : input.operationId;
+  const id = "id" in input ? input.id : (input.restoreItemId ?? input.operationId);
   const place = placeSnapshotFromJson(input.placeSnapshot);
   const startTime =
     input.startTime === undefined ? (existing?.start_time ?? null) : input.startTime || null;
@@ -124,7 +124,7 @@ export function projectSyncIntent(
     intent.kind === "clear"
       ? intent.input.itemIds
       : intent.kind === "create"
-        ? [intent.input.operationId]
+        ? [intent.input.restoreItemId ?? intent.input.operationId]
         : intent.kind === "delete" || intent.kind === "update"
           ? [intent.input.id]
           : intent.kind === "copy"

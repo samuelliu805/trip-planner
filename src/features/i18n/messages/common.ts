@@ -60,6 +60,10 @@ export const commonZhCN: Record<string, string> = {
   To: "到",
   "Try again": "重试",
   Undo: "撤销",
+  Redo: "重做",
+  "This Plan changed elsewhere. Undo and redo history was cleared.":
+    "此方案的相关内容已在其他地方更改，已清空撤销和重做记录。",
+  "Could not restore this change. Please check the Plan.": "无法恢复这次更改，请检查行程方案。",
   "Updating…": "正在更新…",
   Version: "版本",
   Website: "网站",

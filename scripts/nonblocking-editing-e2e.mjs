@@ -915,7 +915,7 @@ const server = createServer(async (request, response) => {
       }
       const saved = {
         ...(previous || target.items[0] || currentWorkspace.days[0].items[0]),
-        id: input.id || key,
+        id: input.id || input.restoreItemId || key,
         day_id: target.id,
         type: input.type,
         title: itemReplyTitle ?? input.title,
@@ -1129,6 +1129,122 @@ const secondPlan = () => {
 };
 let primaryFailure;
 try {
+  await scenario(
+    "planner history restores a deleted rental with the original identity and order",
+    async (page) => {
+      const [rental, other] = workspace.days[0].items;
+      await page.evaluate(() => {
+        const runtime = window.__runtime;
+        const day = runtime.project().days[0];
+        const row = day.items[0];
+        runtime.accept({
+          kind: "delete",
+          input: {
+            id: row.id,
+            tripId: row.trip_id,
+            variantId: row.variant_id,
+            expectedVersion: row.version,
+            expectedItemsVersion: day.items_version,
+            operationId: crypto.randomUUID(),
+          },
+        });
+      });
+      await synced(page);
+      assert.deepEqual(
+        workspace.days[0].items.map((row) => row.id),
+        [other.id],
+      );
+      await page.keyboard.press("Control+z");
+      await synced(page);
+      assert.deepEqual(
+        workspace.days[0].items.map((row) => row.id),
+        [rental.id, other.id],
+      );
+      assert.equal(workspace.days[0].items[0].details.action, "return");
+      await page.reload();
+      await page.waitForFunction(() => window.__runtime?.history?.available() === 2);
+      await page.keyboard.press("Control+Shift+z");
+      await synced(page);
+      assert.deepEqual(
+        workspace.days[0].items.map((row) => row.id),
+        [other.id],
+      );
+    },
+    () =>
+      Object.assign(workspace.days[0].items[0], {
+        type: "car_rental",
+        title: "Return",
+        details: { action: "return" },
+      }),
+  );
+  await scenario(
+    "planner history survives pending writes, reload, and edits with larger ACK versions",
+    async (page) => {
+      const alerts = [];
+      page.on("dialog", async (dialog) => {
+        alerts.push(dialog.message());
+        await dialog.accept();
+      });
+      itemVersionIncrement = 4;
+      delay = 750;
+      const first = workspace.days[0].items[0].id;
+      await page.getByRole("button", { name: "Edit first", exact: true }).click();
+      await title(page).fill("Changed walk");
+      await saveItem(page);
+      await page.keyboard.press("Control+z");
+      await page.waitForFunction(
+        () => window.__runtime.project().days[0].items[0].title === "First walk",
+      );
+      await page.keyboard.press("Control+Shift+z");
+      await synced(page);
+      assert.equal(workspace.days[0].items[0].title, "Changed walk");
+      assert.deepEqual(
+        calls.filter((c) => c.kind === "update").map((c) => c.input.expectedVersion),
+        [1, 5, 9],
+      );
+      await page.reload();
+      await page.waitForFunction(() => window.__runtime?.history?.available() === 1);
+      await page.getByRole("button", { name: "Edit first", exact: true }).click();
+      await title(page).focus();
+      await page.keyboard.press("Control+z");
+      assert.equal(await page.evaluate(() => window.__runtime.history.available()), 1);
+      await close(page).click();
+      await page.keyboard.press("Meta+z");
+      await synced(page);
+      assert.equal(workspace.days[0].items[0].title, "First walk");
+      assert.equal(workspace.days[0].items[0].id, first);
+      assert.deepEqual(alerts, []);
+      await page.getByRole("button", { name: "Reopen source workspace fixture" }).click();
+      await page.waitForFunction(() => window.__runtime.history?.available() === 0);
+    },
+  );
+  await scenario(
+    "planner history protects a newer server edit on refresh and clears both stacks",
+    async (page) => {
+      const alerts = [];
+      page.on("dialog", async (dialog) => {
+        alerts.push(dialog.message());
+        await dialog.accept();
+      });
+      await page.getByRole("button", { name: "Edit first", exact: true }).click();
+      await title(page).fill("Local walk");
+      await saveItem(page);
+      await synced(page);
+      workspace.days[0].items[0].title = "Remote walk";
+      workspace.days[0].items[0].version++;
+      workspace.days[0].items_version++;
+      workspace.days[0].content_version++;
+      workspace.variant.items_version++;
+      workspace.variant.content_version++;
+      await page.reload();
+      await page.waitForFunction(() => window.__runtime?.history);
+      assert.equal(alerts.length, 1);
+      assert.equal(await page.evaluate(() => window.__runtime.history.available()), 0);
+      await page.keyboard.press("Control+z");
+      assert.equal(workspace.days[0].items[0].title, "Remote walk");
+      assert.equal(calls.filter((c) => c.kind === "update").length, 1);
+    },
+  );
   await scenario(
     "new Plan accepts immediately and its stable child waits for creation",
     async (page) => {

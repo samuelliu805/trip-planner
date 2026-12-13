@@ -1,9 +1,13 @@
+import { PlannerHistory, HistoryConflict, type Direction } from "./planner-history.ts";
+import { historyIntents } from "./history-intents.ts";
+import { canonicalActivityOrderIds } from "./activity-order.ts";
+
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { projectSyncIntent } from "./sync-operation.ts";
 import { prepareSyncIntent } from "./prepare-sync-intent.ts";
 import { dayIds, dayEditSnapshot, createLocalCopies } from "./structure-sync.ts";
-import { itemEditableSnapshot } from "./item-editable-snapshot.ts";
+import { itemEditableSnapshot, localItemSnapshot } from "./item-editable-snapshot.ts";
 import {
   mergeConfirmedWorkspace,
   confirmVariantMetadata,
@@ -544,4 +548,272 @@ test("a saved journey immediately projects editable stops and keeps their identi
   assert.equal(row(cleared, fromId), undefined);
   assert.equal(row(cleared, toId).title, "East");
   assert.equal(edit(cleared, { mode: "walk" }).days[0].items.length, day.items.length + 1);
+});
+
+function historyFixture(initial = workspace()) {
+  const history = new PlannerHistory();
+  let current = initial;
+  const sent: PlannerSyncIntent[] = [];
+  const change = (update: (next: PlannerWorkspace) => void) => {
+    const next = structuredClone(current);
+    update(next);
+    history.record(current, next);
+    current = next;
+  };
+  function move(direction: Direction) {
+    history.move(direction, current, (target) => {
+      const { intents, rebound } = historyIntents(current, target);
+      for (const intent of intents) {
+        const before = current;
+        current = projectSyncIntent(current, intent);
+        history.record(before, current, intent.input.operationId);
+        sent.push(intent);
+      }
+      if (rebound) history.rebindDay(...rebound);
+    });
+  }
+  return {
+    history,
+    sent,
+    change,
+    move,
+    current: () => current,
+    order: () => canonicalActivityOrderIds(current.days[0].items),
+  };
+}
+
+test("owner undo/redo replays create, edit and delete with stable row IDs and fresh operation IDs", () => {
+  const f = historyFixture();
+  f.change((w) =>
+    w.days[0].items.push({
+      ...item(21),
+      type: "car_rental",
+      details: { action: "pickup" },
+      price_amount: 90,
+      price_currency: "USD",
+    }),
+  );
+  f.change((w) => {
+    w.days[0].items[1].notes = "At the airport";
+  });
+  f.change((w) => {
+    w.days[0].items.pop();
+  });
+  f.move("undo");
+  assert.equal(f.current().days[0].items[1].notes, "At the airport");
+  f.move("undo");
+  assert.equal(f.current().days[0].items[1].notes, null);
+  f.move("undo");
+  assert.deepEqual(f.order(), [id(20)]);
+  assert.equal(f.history.available(), 2);
+  f.move("undo");
+  f.move("redo");
+  assert.equal(f.current().days[0].items[1].price_amount, 90);
+  f.move("redo");
+  f.move("redo");
+  assert.deepEqual(f.order(), [id(20)]);
+  assert.equal(f.history.available(), 1);
+  assert.deepEqual(
+    f.sent.map((i) => i.kind),
+    ["create", "update", "delete", "create", "update", "delete"],
+  );
+  assert.equal(new Set(f.sent.map((i) => i.input.operationId)).size, 6);
+  const wire = prepareSyncIntent(operation(f.sent[0]), workspace());
+  assert.ok(wire.kind === "create");
+  assert.equal(wire.input.restoreItemId, id(21));
+  assert.deepEqual(wire.input.orderedItemIds, [id(20), id(21)]);
+});
+
+test("a real new edit drops the whole redo branch, a no-op and a failed commit do not", () => {
+  const f = historyFixture();
+  f.change((w) => {
+    w.days[0].items[0].title = "B";
+  });
+  f.change((w) => {
+    w.days[0].items[0].title = "C";
+  });
+  f.move("undo");
+  f.move("undo");
+  f.change((w) => {
+    w.days[0].items[0].version++;
+  });
+  assert.throws(
+    () =>
+      f.history.move("redo", f.current(), () => {
+        throw new Error("quota");
+      }),
+    /quota/,
+  );
+  assert.equal(f.history.available(), 2);
+  f.change((w) => {
+    w.days[0].items[0].notes = "new branch";
+  });
+  assert.equal(f.history.available(), 1);
+  f.move("redo");
+  assert.equal(f.sent.length, 2);
+});
+
+test("refresh ignores server-generated identities and unrelated edits, retaining undo and redo", () => {
+  const f = historyFixture();
+  f.change((w) =>
+    Object.assign(w.days[0].items[0], {
+      start_time: "12:34",
+      place: { provider: "google", providerPlaceId: "hokkaido", id: id(20) },
+      links: [{ id: "temporary", label: "link", url: "https://example.org" }],
+      booking_url: "https://example.org",
+    }),
+  );
+  f.change((w) => {
+    w.days[1].items.push(item(31, id(11)));
+  });
+  f.move("undo");
+  const server = structuredClone(f.current());
+  const row = server.days[0].items[0];
+  row.version = 17;
+  row.start_time = "12:34:00";
+  row.place!.id = row.place_id = id(73);
+  row.links![0].id = id(88);
+  row.attachments = [attachment];
+  server.days[0].items.push(item(44));
+  server.variant.content_version++;
+  const restored = new PlannerHistory();
+  restored.resume(f.history.serialize(), server);
+  assert.equal(restored.available(), 3);
+  restored.move("undo", server, (target) => {
+    assert.equal(target.days[0].items[0].version, 17);
+    assert.equal(target.days[0].items[0].start_time, null);
+    assert.deepEqual(target.days[0].items[0].attachments, [attachment]);
+    assert.equal(target.days[0].items[1].id, id(44));
+  });
+});
+
+test("a conflict deep in history clears both directions on refresh without writing", () => {
+  const f = historyFixture();
+  f.change((w) => {
+    w.days[0].items[0].title = "B";
+  });
+  f.change((w) => {
+    w.days[1].items.push(item(31, id(11)));
+  });
+  f.change((w) => {
+    w.days[1].items[0].notes = "changed";
+  });
+  f.move("undo");
+  const server = structuredClone(f.current());
+  server.days[0].items[0].title = "remote";
+  assert.throws(() => f.history.resume(f.history.serialize(), server), HistoryConflict);
+  assert.equal(f.history.available(), 0);
+  assert.equal(server.days[0].items[0].title, "remote");
+  assert.doesNotThrow(() => f.history.resume("{broken", server));
+});
+
+test("undo uses current revisions and preserves unrelated text while restoring rental order", () => {
+  const initial = workspace();
+  initial.days[0].items.push(
+    { ...item(21), type: "car_rental", details: { action: "return" } },
+    item(22),
+  );
+  const f = historyFixture(initial);
+  f.change((w) => {
+    w.days[0].items[1].sort_order = 1;
+  });
+  f.current().days[0].items[2].title = "edited elsewhere";
+  f.current().days[0].items_version = 18;
+  f.move("undo");
+  assert.deepEqual(f.order(), [id(20), id(21), id(22)]);
+  assert.equal(f.sent[0].kind, "reorder");
+  assert.ok(f.sent[0].kind === "reorder" && f.sent[0].input.expectedItemsVersion === 18);
+  assert.equal(f.current().days[0].items[2].title, "edited elsewhere");
+  f.move("redo");
+  assert.deepEqual(f.order(), [id(21), id(20), id(22)]);
+  f.current().days[0].items[2].sort_order = -1;
+  assert.throws(() => f.move("undo"), HistoryConflict);
+  assert.equal(f.history.available(), 0);
+  assert.equal(f.sent.length, 2);
+});
+
+test("one multi-day paste/replacement is one step, including clearing and re-creating multiple items", () => {
+  const f = historyFixture();
+  f.history.group(true);
+  f.change((w) => {
+    w.days[0].items = [item(22), item(23)];
+  });
+  f.change((w) => {
+    w.days[1].items = [item(24, id(11))];
+  });
+  f.history.group(false);
+  f.move("undo");
+  assert.equal(f.history.available(), 2);
+  assert.deepEqual(f.order(), [id(20)]);
+  assert.equal(f.current().days[1].items.length, 0);
+  f.move("redo");
+  assert.deepEqual(f.order(), [id(22), id(23)]);
+  assert.equal(f.current().days[1].items[0].id, id(24));
+});
+
+test("restoring a removed day rebinds older edits to its new ID and supports repeated redo", () => {
+  const f = historyFixture();
+  f.change((w) => {
+    w.days[0].items[0].title = "New name";
+  });
+  f.change((w) => {
+    w.days.shift();
+    w.days[0].day_number = 1;
+  });
+  f.move("undo");
+  assert.notEqual(f.current().days[0].id, id(10));
+  assert.equal(f.current().days[0].items[0].day_id, f.current().days[0].id);
+  f.move("undo");
+  assert.equal(f.current().days[0].items[0].title, "item20");
+  f.move("redo");
+  f.move("redo");
+  assert.deepEqual(dayIds(f.current()), [id(11)]);
+  f.move("undo");
+  assert.equal(f.current().days[0].items[0].title, "New name");
+});
+
+test("undoing an inserted day never silently deletes someone else's edits", () => {
+  const f = historyFixture();
+  f.change((w) => {
+    w.days.push({ ...w.days[1], id: id(12), day_number: 3 });
+  });
+  f.current().days[2].items.push(item(32, id(12)));
+  assert.throws(() => f.move("undo"), HistoryConflict);
+  assert.equal(f.sent.length, 0);
+});
+
+test("an undo queued before a provider place receives its server ID rebases only that same place", () => {
+  const original = workspace(),
+    saved = structuredClone(original);
+  const pending = original.days[0].items[0],
+    row = saved.days[0].items[0];
+  const place = {
+    provider: "google",
+    providerPlaceId: "rental-airport",
+    displayName: "Airport",
+    latitude: 44,
+    longitude: 143,
+    coordinateSystem: "wgs84",
+  } as const;
+  pending.place = { ...place, id: pending.id };
+  row.place_id = id(109);
+  row.place = { ...place, id: row.place_id };
+  row.version = 6;
+  const intent: PlannerSyncIntent = {
+    kind: "delete",
+    followsLocal: true,
+    beforeItem: localItemSnapshot(pending),
+    input: {
+      id: row.id,
+      operationId: id(99),
+      expectedItemsVersion: 1,
+      expectedVersion: 1,
+      tripId: trip,
+      variantId: variant,
+    },
+  };
+  const prepared = prepareSyncIntent(operation(intent), saved);
+  assert.ok(prepared.kind === "delete" && prepared.input.expectedVersion === 6);
+  row.place.providerPlaceId = "different";
+  assert.throws(() => prepareSyncIntent(operation(intent), saved), /changed elsewhere/);
 });

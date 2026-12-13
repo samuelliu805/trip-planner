@@ -1,4 +1,5 @@
 "use client";
+import { HistoryMenuItems } from "./planner-history-provider";
 
 import { T } from "@/features/i18n/i18n-provider";
 import { ClipboardPaste, Copy, ListOrdered, Plus, ReceiptText, Trash2 } from "lucide-react";
@@ -17,6 +18,7 @@ export function PlannerContextMenuItems(
       <p className="px-3 py-1.5 text-xs font-semibold text-muted-foreground">
         <T message={"Plan tools"} />
       </p>
+      <HistoryMenuItems />
       <DropdownMenuItem
         className="bg-primary/10 font-semibold text-primary focus:bg-primary/15 focus:text-primary"
         onSelect={() => window.dispatchEvent(new Event(OPEN_PLAN_COST_EVENT))}
@@ -89,6 +91,7 @@ export function PlannerMobileMenuItems({
           <T message={" Plan tools "} />
         </p>
         <div className="space-y-1 rounded-xl border bg-muted/20 p-1">
+          <HistoryMenuItems runAction={runAction} />
           <Button
             className={rowClass}
             onClick={() => runAction(() => window.dispatchEvent(new Event(OPEN_PLAN_COST_EVENT)))}

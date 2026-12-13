@@ -29,3 +29,20 @@ export function itemEditableSnapshot(item: ItineraryItem) {
     }),
   );
 }
+
+// A queued edit may be followed by Undo before the place has a database ID.
+// Provider identity is stable across that acknowledgement.
+export function localItemSnapshot(item: ItineraryItem) {
+  const providerId = item.place?.providerPlaceId;
+  return itemEditableSnapshot({
+    ...item,
+    notes: item.notes?.trim() || null,
+    booking_url: item.booking_url || null,
+    place_id: providerId ? item.place!.provider + ":" + providerId : item.place_id,
+  });
+}
+
+export function matchesLocalSnapshot(item: ItineraryItem, expected: string) {
+  // Durable operations accepted by older clients still contain a raw place ID.
+  return localItemSnapshot(item) === expected || itemEditableSnapshot(item) === expected;
+}

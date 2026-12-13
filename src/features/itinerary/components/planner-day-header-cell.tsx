@@ -1,4 +1,5 @@
 "use client";
+import { HistoryMenuItems } from "./planner-history-provider";
 
 import { format, parseISO } from "date-fns";
 import { zhCN } from "date-fns/locale";
@@ -86,6 +87,7 @@ export function PlannerDayHeaderCell({
         </div>
       </ContextMenuTrigger>
       <ContextMenuContent>
+        <HistoryMenuItems context />
         <ContextMenuItem disabled={!canReorder} onSelect={onReorder}>
           <ListOrdered className="size-4" />
           <T message="Reorder day events" />

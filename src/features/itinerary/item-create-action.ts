@@ -20,7 +20,7 @@ export async function createItineraryItem(
     result = await saveAtomicItineraryItem({
       ...parsed.data,
       expectedVersion: null,
-      id: parsed.data.operationId,
+      id: parsed.data.restoreItemId ?? parsed.data.operationId,
     });
     if (result.data) revalidatePath(`/trips/${parsed.data.tripId}`);
   }

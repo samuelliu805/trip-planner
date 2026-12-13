@@ -155,6 +155,8 @@ const itemBaseSchema = z.object({
 });
 
 const createItemBaseSchema = itemBaseSchema.extend({
+  // Undo re-creates a deleted row with its original identity and a fresh operation ID.
+  restoreItemId: z.uuid().optional(),
   insertAfterItemId: z.uuid().nullable().optional(),
 });
 

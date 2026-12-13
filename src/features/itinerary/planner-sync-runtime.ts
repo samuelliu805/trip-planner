@@ -1,4 +1,5 @@
 "use client";
+import type { PlannerHistory } from "./planner-history";
 import { acceptPlannerIntent } from "./accept-planner-intent";
 
 import { type QueryClient } from "@tanstack/react-query";
@@ -91,6 +92,11 @@ export class PlannerSyncRuntime {
     void this.queue.pump();
   }
 
+  history?: PlannerHistory;
+  attachHistory(history?: PlannerHistory) {
+    this.history = history;
+  }
+
   accept(intent: PlannerSyncIntent) {
     return acceptPlannerIntent(
       {
@@ -98,7 +104,7 @@ export class PlannerSyncRuntime {
         storage: this.storage,
         checkpointKey: this.checkpointKey,
         confirmed: this.confirmed,
-        tripId: this.tripId,
+        history: this.history,
         variantId: this.variantId,
         queue: this.queue,
         project: () => this.project(),
