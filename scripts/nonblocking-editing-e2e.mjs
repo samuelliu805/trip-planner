@@ -3263,6 +3263,77 @@ try {
     assert.equal(await input.inputValue(), "后续输入@example.com");
   });
   await scenario(
+    "share daily photos persist, respect permissions and return to automatic",
+    async (page) => {
+      const ref = "e".repeat(64);
+      const valid = {
+        publicRef: ref,
+        kind: "image",
+        status: "ready",
+        includeInShare: true,
+        fileName: "Lake.jpg",
+      };
+      workspace.days[0].items[0].attachments = [
+        valid,
+        { ...valid, publicRef: "a".repeat(64), fileName: "Private.jpg", includeInShare: false },
+        { ...valid, publicRef: "b".repeat(64), fileName: "Draft.jpg", draft: true },
+        { ...valid, publicRef: "c".repeat(64), fileName: "Document.pdf", kind: "document" },
+        { ...valid, publicRef: "d".repeat(64), fileName: "Pending.jpg", status: "pending" },
+      ];
+      const thumbs = [];
+      await page.route("**/assets/*?variant=thumbnail", (route) => {
+        thumbs.push(new URL(route.request().url()).pathname.split("/").at(-1));
+        return route.fulfill({
+          contentType: "image/svg+xml",
+          body: '<svg xmlns="http://www.w3.org/2000/svg" width="80" height="80"><rect width="80" height="80" fill="teal"/></svg>',
+        });
+      });
+      const button = (name) => page.getByRole("button", { name, exact: true });
+      const open = async () => {
+        await button("Share trip").click();
+        await page.getByText("Advanced settings", { exact: true }).click();
+      };
+      await open();
+      assert.equal(await button("Choose daily photos").count(), 0);
+      await page.getByRole("checkbox", { name: "Attachments", exact: true }).click();
+      await button("Choose daily photos").click();
+      await button("Lake.jpg").click();
+      assert.equal(await button("Lake.jpg").getAttribute("aria-pressed"), "true");
+      assert.equal(
+        await page
+          .getByRole("button", { name: /Private.jpg|Draft.jpg|Document.pdf|Pending.jpg/ })
+          .count(),
+        0,
+      );
+      await button("Lake.jpg")
+        .locator("img")
+        .evaluate((el) => el.decode());
+      assert.deepEqual(thumbs, [ref]);
+      for (const width of [390, 430, 1280]) {
+        await page.setViewportSize({ width, height: 844 });
+        const size = await button("Lake.jpg").boundingBox();
+        assert.ok(
+          size.width >= 44 && size.height >= 44 && size.x >= 0 && size.x + size.width <= width,
+          JSON.stringify(size),
+        );
+      }
+      await button("Create and publish").click();
+      await page.locator('[aria-label="Published shareable page"]').waitFor();
+      assert.deepEqual(shareLinks[0].dayPhotos, { [workspace.days[0].id]: ref });
+      await page.keyboard.press("Escape");
+      await page.reload();
+      await open();
+      await button("Choose daily photos").click();
+      await page.locator('button[aria-label="Lake.jpg"][aria-pressed=true]').waitFor();
+      await button("Automatic").click();
+      await button("Publish changes").click();
+      await page.waitForFunction(() =>
+        window.__sharing.completed.some((row) => row.result?.data?.version === 2),
+      );
+      assert.deepEqual(shareLinks[0].dayPhotos, {});
+    },
+  );
+  await scenario(
     "share ACK preserves B and queued publish uses confirmed page identity",
     async (page) => {
       await page.getByRole("button", { name: "Share trip", exact: true }).click();

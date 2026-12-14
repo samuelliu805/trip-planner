@@ -6,6 +6,10 @@ import {
   publicDisplayItinerary,
   publicItemAttachments,
 } from "./editorial-presentation.ts";
+import { publicLocalityLabels } from "./public-locality-labels.ts";
+import { selectedDayPhoto } from "./public-media-presentation.ts";
+import { publicDayCityLabel } from "./presentation.ts";
+import { derivePublicOverviewStages } from "./public-overview-map-model.ts";
 import { publicItinerarySchema } from "./schema.ts";
 import { parisPublicItinerary } from "../landing/landing-public-fixture.ts";
 import { publicOverviewDaySections } from "./public-overview-presentation.ts";
@@ -48,13 +52,19 @@ test("attachment images stay documents, manual order is stable, and notes are pr
       url: "/api/share/11111111-1111-4111-8111-111111111111/assets/" + "a".repeat(64),
     },
   ];
+  itinerary.days[0].dayPhotoRef = "a".repeat(64);
+  itinerary.days[1].dayPhotoRef = "a".repeat(64);
   const before = structuredClone(itinerary);
   const shown = publicDisplayItinerary(itinerary);
+  assert.equal(selectedDayPhoto(shown.days[0])?.id, "a".repeat(64));
+  assert.equal(selectedDayPhoto(shown.days[1]), undefined);
   assert.equal(shown.days[0].notes, itinerary.days[0].notes);
   assert.equal(publicItemAttachments(shown.days[0].items[2]).length, 1);
   itinerary.settings.showNotes = false;
   itinerary.settings.showAttachments = false;
   const privateDisplay = publicDisplayItinerary(itinerary);
+  assert.equal(selectedDayPhoto(privateDisplay.days[0]), undefined);
+  assert.equal(privateDisplay.days[0].dayPhotoRef, undefined);
   assert.equal(privateDisplay.days[0].notes, undefined);
   assert.equal(publicItemAttachments(privateDisplay.days[0].items[2]).length, 0);
   assert.deepEqual(itinerary.days, before.days);
@@ -199,4 +209,60 @@ test("standalone notes remain separate from every plan list, ordinal, count and 
   const display = publicDisplayItinerary(source);
   assert.ok(display.days[0].items.every(({ type }) => type !== "note"));
   assert.deepEqual(source.days, original.days, "Published note data stays intact.");
+});
+
+test("Japanese Date is a municipality in headings, overnight departures and map stages, never a text replacement", () => {
+  const trip = structuredClone(parisPublicItinerary);
+  trip.days = trip.days.slice(0, 2);
+  trip.metadata.coverCities = ["Chitose", "Date"];
+  trip.citySequence[0].name = "Date";
+  const [first, second] = trip.days;
+  const hotel = first.items[1];
+  const pickup = first.items[2];
+  first.items = [pickup, hotel];
+  pickup.sortOrder = 0;
+  hotel.sortOrder = 1;
+  first.localities = ["Chitose", "Date"];
+  first.city = "Date";
+  pickup.title = "Date";
+  Object.assign(pickup.place!, {
+    countryCode: "JP",
+    localityName: "Chitose",
+    latitude: 42.79,
+    longitude: 141.68,
+  });
+  Object.assign(hotel.place!, {
+    countryCode: "JP",
+    localityName: "Date",
+    latitude: 42.62,
+    longitude: 141.02,
+    address: "Date, Hokkaido",
+  });
+  second.items = [second.items.find((i) => i.type === "activity")!];
+  Object.assign(second.items[0].place!, {
+    countryCode: "JP",
+    localityName: "Tōyako",
+    latitude: 42.56,
+    longitude: 140.8,
+  });
+  const original = structuredClone(trip);
+  const zh = publicDisplayItinerary(publicLocalityLabels(trip, "zh-CN"));
+  assert.equal(publicDayCityLabel(zh.days[0]), "千岁市 → 伊达市");
+  assert.equal(publicDayCityLabel(zh.days[1]), "伊达市 → 洞爷湖町");
+  assert.deepEqual(
+    derivePublicOverviewStages(zh).map((stage) => stage.title),
+    ["千岁市", "伊达市", "洞爷湖町"],
+  );
+  assert.equal(zh.citySequence[0].name, "伊达市");
+  assert.deepEqual(zh.metadata.coverCities, ["千岁市", "伊达市"]);
+  assert.deepEqual(zh.days[0].localities, ["千岁市", "伊达市"]);
+  assert.equal(zh.days[0].items[0].title, "Date");
+  assert.equal(zh.days[0].items[1].place?.address, "Date, Hokkaido");
+  const en = publicDisplayItinerary(publicLocalityLabels(trip, "en"));
+  assert.equal(publicDayCityLabel(en.days[1]), "Date City → Tōyako");
+  assert.deepEqual(trip, original);
+  for (const countryCode of ["US", undefined]) {
+    Object.assign(hotel.place!, { countryCode });
+    assert.equal(publicLocalityLabels(trip, "zh-CN").days[0].city, "Date");
+  }
 });

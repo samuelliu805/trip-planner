@@ -677,6 +677,7 @@ export type Database = {
           allow_route_explore: boolean;
           created_at: string;
           created_by: string;
+          day_photos: Json;
           default_view: Database["public"]["Enums"]["public_itinerary_view"];
           id: string;
           long_image_end_day_number: number | null;
@@ -709,6 +710,7 @@ export type Database = {
           allow_route_explore?: boolean;
           created_at?: string;
           created_by: string;
+          day_photos?: Json;
           default_view?: Database["public"]["Enums"]["public_itinerary_view"];
           id?: string;
           long_image_end_day_number?: number | null;
@@ -741,6 +743,7 @@ export type Database = {
           allow_route_explore?: boolean;
           created_at?: string;
           created_by?: string;
+          day_photos?: Json;
           default_view?: Database["public"]["Enums"]["public_itinerary_view"];
           id?: string;
           long_image_end_day_number?: number | null;
@@ -2561,6 +2564,33 @@ export type Database = {
         };
         Returns: Json;
       };
+      create_share_page_v5: {
+        Args: {
+          expected_variant_version: number;
+          requested_allow_long_image_download?: boolean;
+          requested_allow_route_explore?: boolean;
+          requested_day_photos: Json;
+          requested_default_view?: Database["public"]["Enums"]["public_itinerary_view"];
+          requested_long_image_end_day_number?: number;
+          requested_long_image_qr_destination?: string;
+          requested_long_image_qr_share_page_id?: string;
+          requested_long_image_start_day_number?: number;
+          requested_share_description?: string;
+          requested_share_title?: string;
+          requested_show_addresses?: boolean;
+          requested_show_attachments?: boolean;
+          requested_show_map_routes?: boolean;
+          requested_show_notes?: boolean;
+          requested_show_place_photos?: boolean;
+          requested_show_quick_action_links?: boolean;
+          requested_show_times?: boolean;
+          requested_template_id?: string;
+          requested_template_version?: number;
+          target_operation_id: string;
+          target_variant_id: string;
+        };
+        Returns: Json;
+      };
       create_trip: {
         Args: {
           trip_currency?: string;
@@ -3772,6 +3802,33 @@ export type Database = {
           expected_version: number;
           requested_allow_long_image_download: boolean;
           requested_allow_route_explore: boolean;
+          requested_default_view: Database["public"]["Enums"]["public_itinerary_view"];
+          requested_long_image_end_day_number?: number;
+          requested_long_image_qr_destination: string;
+          requested_long_image_qr_share_page_id?: string;
+          requested_long_image_start_day_number?: number;
+          requested_share_description: string;
+          requested_share_title: string;
+          requested_show_addresses: boolean;
+          requested_show_attachments?: boolean;
+          requested_show_map_routes: boolean;
+          requested_show_notes: boolean;
+          requested_show_place_photos: boolean;
+          requested_show_quick_action_links: boolean;
+          requested_show_times: boolean;
+          requested_template_id: string;
+          requested_template_version: number;
+          target_operation_id: string;
+          target_share_page_id: string;
+        };
+        Returns: Json;
+      };
+      update_share_page_v5: {
+        Args: {
+          expected_version: number;
+          requested_allow_long_image_download: boolean;
+          requested_allow_route_explore: boolean;
+          requested_day_photos: Json;
           requested_default_view: Database["public"]["Enums"]["public_itinerary_view"];
           requested_long_image_end_day_number?: number;
           requested_long_image_qr_destination: string;

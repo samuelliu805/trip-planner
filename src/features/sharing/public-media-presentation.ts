@@ -58,3 +58,14 @@ export function publicDayItemMedia(day: PublicItineraryDay) {
     }),
   );
 }
+
+// A choice references an existing, already filtered attachment on this exact day.
+// The reference alone never grants access or supplies a URL.
+export function selectedDayPhoto(day: PublicItineraryDay) {
+  if (!day.dayPhotoRef) return undefined;
+  for (const item of day.items) {
+    const photo = item.media?.find((entry) => entry.id === day.dayPhotoRef);
+    if (photo?.source === "attachment" && photo.kind === "image") return photo;
+  }
+  return undefined;
+}

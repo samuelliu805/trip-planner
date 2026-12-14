@@ -5,7 +5,8 @@ import { useMemo } from "react";
 import { PublicPhotoProvider } from "./public-photo-provider";
 import { publicDisplayItinerary } from "../editorial-presentation";
 
-import { T } from "@/features/i18n/i18n-provider";
+import { publicLocalityLabels } from "../public-locality-labels";
+import { T, useI18n } from "@/features/i18n/i18n-provider";
 import type { PublicItinerary, PublicView, ShareImageManifest } from "../types";
 import {
   LEGACY_PUBLIC_TEMPLATE_KEY,
@@ -32,7 +33,11 @@ export function PublicItineraryShell({
   templateKey: PublicTemplateKey;
   token: string;
 }) {
-  const displayItinerary = useMemo(() => publicDisplayItinerary(itinerary), [itinerary]);
+  const { locale } = useI18n();
+  const displayItinerary = useMemo(
+    () => publicDisplayItinerary(publicLocalityLabels(itinerary, locale)),
+    [itinerary, locale],
+  );
   const template = getPublicTemplate(templateKey) ?? getPublicTemplate(LEGACY_PUBLIC_TEMPLATE_KEY);
   if (!template)
     return (

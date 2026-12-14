@@ -25,6 +25,7 @@ export function publicDisplayItinerary(itinerary: PublicItinerary): PublicItiner
     ...itinerary,
     days: withPublicDayDepartureCities(itinerary).days.map((day) => ({
       ...day,
+      dayPhotoRef: itinerary.settings.showAttachments ? day.dayPhotoRef : undefined,
       cityPhotoSource: itinerary.settings.showPlacePhotos ? day.cityPhotoSource : undefined,
       photoSource: itinerary.settings.showPlacePhotos ? day.photoSource : undefined,
       notes: itinerary.settings.showNotes ? meaningfulText(day.notes) : undefined,

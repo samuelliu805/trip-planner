@@ -167,6 +167,10 @@ const publicItemSchema = z
 const publicDaySchema = z
   .object({
     city: z.string().max(300).optional(),
+    dayPhotoRef: z
+      .string()
+      .regex(/^[0-9a-f]{64}$/)
+      .optional(),
     departureCity: z.string().min(1).max(300).optional(),
     date: z.string().nullable().optional(),
     dayNumber: z.number().int().positive(),
@@ -250,11 +254,14 @@ export const publicItinerarySchema = z
 
 export const unavailablePublicItinerarySchema = z.object({ available: z.literal(false) }).strict();
 
+const dayPhotosSchema = z.record(z.uuid(), z.string().regex(/^[0-9a-f]{64}$/)).optional();
+
 export const publicItineraryLinkSchema = z
   .object({
     allowLongImageDownload: z.boolean(),
     allowRouteExplore: z.boolean(),
     createdAt: z.string(),
+    dayPhotos: dayPhotosSchema,
     defaultView: publicViewSchema,
     id: z.uuid(),
     longImageEndDayNumber: z.number().int().min(1).max(366).nullable(),
@@ -299,6 +306,7 @@ export const publicItinerarySettingsSchema = z
   .object({
     allowLongImageDownload: z.boolean(),
     allowRouteExplore: z.boolean(),
+    dayPhotos: dayPhotosSchema,
     defaultView: z.enum(canonicalPublicViews),
     longImageEndDayNumber: z.number().int().min(1).max(366).nullable(),
     longImageQrDestination: z.enum(["current_share_page", "share_page", "homepage"]),

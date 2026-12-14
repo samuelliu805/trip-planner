@@ -152,6 +152,74 @@ BEGIN
   IF public.read_attachment_collection_v1(trip,item,'itinerary')<>deleted THEN RAISE EXCEPTION 'collection read mixed versions or restored a deleted file'; END IF;
 END $test$;
 
+SAVEPOINT day_photo_test;
+RESET ROLE;
+INSERT INTO public.assets(id,owner_id,object_key,media_kind,mime_type,byte_size,sha256,status,finalized_at)
+SELECT id::uuid, '00000000-0000-4000-8000-000000000001',
+  '00000000-0000-4000-8000-000000000001/' || id || '/original',
+  'image','image/jpeg',80,repeat(hash,64),'ready',now()
+FROM (VALUES ('00000000-0000-4000-8000-000000000033','c'),
+             ('00000000-0000-4000-8000-000000000034','d')) fixture(id,hash);
+INSERT INTO public.asset_links(asset_id,owner_id,trip_id,itinerary_item_id,display_filename,sort_order,include_in_share)
+SELECT a.id,a.owner_id,t.value::uuid,'00000000-0000-4000-8000-000000000022','day.jpg',
+  CASE WHEN right(a.id::text,1)='3' THEN 2 ELSE 3 END, right(a.id::text,1)='3'
+FROM public.assets a CROSS JOIN nonblocking_state t
+WHERE t.name='trip' AND a.id IN ('00000000-0000-4000-8000-000000000033','00000000-0000-4000-8000-000000000034');
+SET LOCAL ROLE authenticated;
+DO $test$
+DECLARE
+  trip uuid:=(SELECT value::uuid FROM nonblocking_state WHERE name='trip');
+  variant uuid:='00000000-0000-4000-8000-000000000020';
+  day uuid:='00000000-0000-4000-8000-000000000021';
+  ref text; hidden text; choice jsonb; invalid jsonb; share jsonb; token uuid;
+  op uuid:=gen_random_uuid(); version_before bigint; other uuid; page jsonb;
+BEGIN
+  SELECT public_ref INTO STRICT ref FROM public.asset_links WHERE asset_id='00000000-0000-4000-8000-000000000033';
+  SELECT public_ref INTO STRICT hidden FROM public.asset_links WHERE asset_id='00000000-0000-4000-8000-000000000034';
+  SELECT version INTO version_before FROM public.route_variants WHERE id=variant;
+  choice:=jsonb_build_object(day,ref);
+  FOREACH invalid IN ARRAY ARRAY[jsonb_build_object(day,hidden),jsonb_build_object(gen_random_uuid(),ref)] LOOP
+    BEGIN
+      PERFORM public.create_share_page_v5(variant,version_before,gen_random_uuid(),invalid,requested_show_attachments=>true);
+      RAISE EXCEPTION 'private or wrong-day attachment allowed';
+    EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+  END LOOP;
+  BEGIN
+    PERFORM public.create_share_page_v5(variant,version_before,gen_random_uuid(),choice);
+    RAISE EXCEPTION 'attachment allowed with attachments disabled';
+  EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+  share:=public.create_share_page_v5(variant,version_before,op,choice,requested_template_id=>'ethereal',
+    requested_show_place_photos=>false,requested_show_attachments=>true);
+  IF share->'dayPhotos' IS DISTINCT FROM choice OR
+    public.create_share_page_v5(variant,version_before,op,choice,requested_template_id=>'ethereal',
+      requested_show_place_photos=>false,requested_show_attachments=>true) IS DISTINCT FROM share
+    THEN RAISE EXCEPTION 'owner selection missing or replay changed'; END IF;
+  token:=(share->>'publicToken')::uuid;
+  page:=public.get_public_share_page_v3(token);
+  IF page#>>'{days,0,dayPhotoRef}' IS DISTINCT FROM ref OR page::text LIKE '%'||hidden||'%'
+    OR page::text LIKE '%'||day::text||'%' THEN RAISE EXCEPTION 'day photo projection or privacy failed'; END IF;
+  other:=(public.create_share_page_v4(variant,version_before,gen_random_uuid(),requested_show_attachments=>true)->>'publicToken')::uuid;
+  IF public.get_public_share_page_v3(other)#>>'{days,0,dayPhotoRef}' IS NOT NULL
+    THEN RAISE EXCEPTION 'day selection leaked across share pages'; END IF;
+  op:=gen_random_uuid();
+  share:=public.update_share_page_v5((share->>'id')::uuid,1,op,
+    '{}','overview',true,true,true,true,true,true,false,NULL,NULL,'ethereal',1,true,'current_share_page',requested_show_attachments=>true);
+  IF public.update_share_page_v5((share->>'id')::uuid,1,op,
+    '{}','overview',true,true,true,true,true,true,false,NULL,NULL,'ethereal',1,true,'current_share_page',requested_show_attachments=>true) IS DISTINCT FROM share THEN
+    RAISE EXCEPTION 'day photo update replay changed'; END IF;
+  IF public.get_public_share_page_v3(token)#>>'{days,0,dayPhotoRef}' IS NOT NULL OR (share->>'version')::int <> 2
+    THEN RAISE EXCEPTION 'photo-only reset must advance the page version'; END IF;
+  PERFORM public.update_share_page_v5((share->>'id')::uuid,2,gen_random_uuid(),choice,'overview',
+    true,true,true,true,true,true,false,NULL,NULL,'ethereal',1,true,'current_share_page',requested_show_attachments=>true);
+  IF public.get_public_share_page_v3(token)#>>'{days,0,dayPhotoRef}' IS DISTINCT FROM ref
+    THEN RAISE EXCEPTION 'photo-only update missing'; END IF;
+  PERFORM public.mutate_attachment_collection_v1(trip,'00000000-0000-4000-8000-000000000022',
+    'itinerary','share',ref,1,NULL,false,gen_random_uuid());
+  IF public.get_public_share_page_v3(token)::text LIKE '%'||ref||'%'
+    THEN RAISE EXCEPTION 'revoked attachment still public'; END IF;
+END $test$;
+ROLLBACK TO day_photo_test;
+
 DO $test$
 DECLARE trip uuid:=(SELECT value::uuid FROM nonblocking_state WHERE name='trip');
   source public.route_variants%ROWTYPE; copy_op uuid:=gen_random_uuid(); blank_op uuid:=gen_random_uuid();
