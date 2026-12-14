@@ -12,6 +12,7 @@ import {
   publicDayRoutePlan,
   publicOverviewDefaultModes,
   publicOverviewStops,
+  publicTableMarkers,
 } from "../public-map-model";
 import { publicDayRoutePresentation } from "../public-route-presentation";
 import type { PublicRouteCalculation } from "../types";
@@ -102,9 +103,11 @@ export function usePublicMapWorkspaceController(
     ...(selectedItemRef ? [selectedItemRef] : []),
   ]);
   const visibleMarkers =
-    routeScope === "overview"
-      ? markers.filter(({ entries }) => entries.some(({ kind }) => kind === "city"))
-      : markers.filter(({ itemIds }) => itemIds.some((ref) => dayMarkerRefs.has(ref)));
+    activeView === "table"
+      ? publicTableMarkers(markers, routeScope === "day" ? dayMarkerRefs : undefined)
+      : routeScope === "overview"
+        ? markers.filter(({ entries }) => entries.some(({ kind }) => kind === "city"))
+        : markers.filter(({ itemIds }) => itemIds.some((ref) => dayMarkerRefs.has(ref)));
 
   function calculateOverview() {
     if (overviewStops.length < 2 || overviewStops.length > 20) {
@@ -168,7 +171,7 @@ export function usePublicMapWorkspaceController(
           setDayRef,
         }),
       selectedId: selectedItemRef,
-      viewportKey: `${routeScope}:${day?.ref}:${exploring ? "temporary" : "shared"}:${overviewCalculation ? "calculated" : "preview"}:${lines.length}`,
+      viewportKey: `${activeView}:${routeScope}:${routeScope === "day" ? day?.ref : "all"}:${exploring ? "temporary" : "shared"}:${overviewCalculation ? "calculated" : "preview"}:${lines.length}`,
     },
     overviewPanel: {
       allowExplore: itinerary.settings.allowRouteExplore,

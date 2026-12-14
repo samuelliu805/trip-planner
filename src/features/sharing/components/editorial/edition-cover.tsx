@@ -28,7 +28,7 @@ export function EditionCover({
   const photo =
     !exporting && coverPhoto ? (
       <DayPhoto
-        day={{ ...coverPhoto.day, dayPhotoRef: undefined, photoSource: coverPhoto.source }}
+        day={{ ...coverPhoto.day, photoSource: coverPhoto.source }}
         reserveSpace={templateId === "journal"}
       />
     ) : null;

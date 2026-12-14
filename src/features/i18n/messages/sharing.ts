@@ -1,18 +1,4 @@
 export const sharingZhCN: Record<string, string> = {
-  "Daily photos": "每日配图",
-  "Choose daily photos": "选择每日配图",
-  "Hide photo choices": "收起配图选项",
-  Automatic: "自动",
-  "Loading photos…": "正在加载照片…",
-  "Clear unavailable photos": "清除已失效的配图",
-  "Turn on Attachments to choose photos. This also shares all attachments marked for sharing.":
-    "开启「附件」后可选择配图。所有标记为允许分享的附件也会在此页面公开。",
-  "Choose one shared photo per day. Automatic follows your place photo setting.":
-    "每天可选一张已允许分享的照片。选「自动」时，按地点照片设置显示。",
-  "Upload photos to itinerary items and mark them for sharing to see them here.":
-    "请先在行程项目中上传照片并允许分享，照片就会显示在这里。",
-  "A selected photo is no longer shared on that day. Choose another photo or reset to automatic.":
-    "当天已无法分享所选照片，请重新选择或改为自动。",
   JSON: "JSON",
   CSV: "CSV",
   "Export itinerary": "导出行程",
@@ -125,6 +111,7 @@ export const sharingZhCN: Record<string, string> = {
   "Sharing was unavailable. Copy the link instead.": "暂时无法分享，请复制链接。",
   "Sharing was unavailable. Open the image page instead.": "暂时无法分享，请改为打开长图页面。",
   "Shareable page": "分享页面",
+  "Shareable page updated.": "分享页面已更新。",
   "Shareable pages": "分享页面",
   "Create multiple links with different routes, styles, and page settings.":
     "可创建多个链接，并分别设置方案、样式和页面内容。",
@@ -149,6 +136,7 @@ export const sharingZhCN: Record<string, string> = {
   "Trip image": "行程长图",
   "The owner has not published a trip image yet.": "分享者尚未发布行程长图。",
   "ThereWeGo home — no itinerary shared": "ThereWeGo 首页（不分享具体行程）",
+  "Visibility and permissions": "显示与权限",
   "Visitor tools": "访客工具",
   "Whole trip overview": "全程概览",
   "Uploading part {part} of {total}…": "正在上传第{part}/{total}部分…",

@@ -3,6 +3,23 @@ import assert from "node:assert/strict";
 export async function verifyEditorItineraryExport({ browser, evaluate, waitFor, publicUrl }) {
   const input = `document.querySelector('.public-share-settings-dialog input[aria-label="Public export URL"]')`;
   await waitFor(browser, `Boolean(${input})`, "editor itinerary export");
+  const disclosure = `(${input}).closest('details')`;
+  const expanded = await evaluate(
+    browser,
+    `(() => {
+    const details = ${disclosure};
+    if (!details || details.querySelector('summary')?.textContent.trim() !== 'Advanced settings') return null;
+    const wasOpen = details.open;
+    if (!wasOpen) details.querySelector('summary').click();
+    return wasOpen;
+  })()`,
+  );
+  assert.notEqual(expanded, null, "Editor export belongs in Advanced settings");
+  await waitFor(
+    browser,
+    `Boolean((${input}).getClientRects().length)`,
+    "visible editor export controls",
+  );
   const expected = new URL(publicUrl);
   expected.pathname += "/export";
   expected.searchParams.set("format", "json");
@@ -62,4 +79,5 @@ export async function verifyEditorItineraryExport({ browser, evaluate, waitFor, 
   })()`,
   );
   assert.deepEqual(csv, { status: 200, valid: true });
+  if (!expanded) await evaluate(browser, `${disclosure}.querySelector('summary').click()`);
 }

@@ -7,14 +7,13 @@ import {
   publicItemAttachments,
 } from "./editorial-presentation.ts";
 import { publicLocalityLabels } from "./public-locality-labels.ts";
-import { selectedDayPhoto } from "./public-media-presentation.ts";
 import { publicDayCityLabel } from "./presentation.ts";
 import { derivePublicOverviewStages } from "./public-overview-map-model.ts";
 import { publicItinerarySchema } from "./schema.ts";
 import { parisPublicItinerary } from "../landing/landing-public-fixture.ts";
 import { publicOverviewDaySections } from "./public-overview-presentation.ts";
 import { publicTimelineDayPresentation } from "./public-timeline-presentation.ts";
-import { buildPublicMarkers, publicDayRoutePlan } from "./public-map-model.ts";
+import { buildPublicMarkers, publicDayRoutePlan, publicTableMarkers } from "./public-map-model.ts";
 
 for (const notes of [undefined, null, "", "  \n\t "]) {
   test(`absent or blank text (${String(notes)}) remains a normal itinerary`, () => {
@@ -56,14 +55,13 @@ test("attachment images stay documents, manual order is stable, and notes are pr
   itinerary.days[1].dayPhotoRef = "a".repeat(64);
   const before = structuredClone(itinerary);
   const shown = publicDisplayItinerary(itinerary);
-  assert.equal(selectedDayPhoto(shown.days[0])?.id, "a".repeat(64));
-  assert.equal(selectedDayPhoto(shown.days[1]), undefined);
+  assert.equal(shown.days[0].dayPhotoRef, undefined);
+  assert.equal(shown.days[1].dayPhotoRef, undefined);
   assert.equal(shown.days[0].notes, itinerary.days[0].notes);
   assert.equal(publicItemAttachments(shown.days[0].items[2]).length, 1);
   itinerary.settings.showNotes = false;
   itinerary.settings.showAttachments = false;
   const privateDisplay = publicDisplayItinerary(itinerary);
-  assert.equal(selectedDayPhoto(privateDisplay.days[0]), undefined);
   assert.equal(privateDisplay.days[0].dayPhotoRef, undefined);
   assert.equal(privateDisplay.days[0].notes, undefined);
   assert.equal(publicItemAttachments(privateDisplay.days[0].items[2]).length, 0);
@@ -265,4 +263,50 @@ test("Japanese Date is a municipality in headings, overnight departures and map 
     Object.assign(hotel.place!, { countryCode });
     assert.equal(publicLocalityLabels(trip, "zh-CN").days[0].city, "Date");
   }
+});
+
+test("the table map keeps Sendai places, merges exact repeat visits and supports same-day filtering", () => {
+  const trip = publicItinerarySchema.parse(structuredClone(parisPublicItinerary));
+  trip.days = trip.days.slice(0, 2);
+  const first = trip.days[0],
+    last = trip.days[1];
+  const template = first.items.find((item) => item.type === "activity")!;
+  const location = (
+    id: number,
+    title: string,
+    latitude: number,
+    longitude: number,
+    localityName?: string,
+  ) => ({
+    ...template,
+    ref: String(id).repeat(64),
+    title,
+    sortOrder: id,
+    place: { countryCode: "JP", displayName: title, latitude, longitude, localityName },
+  });
+  first.items = [location(1, "Sendai airport arrival", 38.14, 140.917)];
+  last.items = [
+    location(2, "Campus statue", 38.254, 140.874, "Sendai"),
+    { ...location(3, "Lunch", 38.259, 140.879, "Sendai"), type: "meal" },
+    location(4, "Sendai airport departure", 38.14, 140.917),
+  ];
+  trip.citySequence = [];
+  const before = structuredClone(trip);
+  for (const locale of ["en", "zh-CN"] as const) {
+    const markers = buildPublicMarkers(publicLocalityLabels(trip, locale), undefined, locale);
+    const table = publicTableMarkers(markers);
+    assert.equal(table.length, 3);
+    assert.deepEqual(table[0].itemIds, [first.items[0].ref, last.items[2].ref]);
+    assert.deepEqual(
+      table.flatMap((m) => m.entries.map((e) => e.title)),
+      ["Sendai airport arrival", "Sendai airport departure", "Campus statue", "Lunch"],
+    );
+    const day = publicTableMarkers(markers, new Set(last.items.map((item) => item.ref)));
+    assert.deepEqual(
+      day.flatMap((m) => m.itemIds),
+      last.items.map((item) => item.ref),
+    );
+    assert.ok(markers.every((marker) => marker.itemIds.length === 1));
+  }
+  assert.deepEqual(trip, before);
 });

@@ -2263,7 +2263,15 @@ test("public UI contracts keep distinct views, a responsive switcher, and the ma
   assert.match(shareSettings, /<OwnerLongImageSettings/);
   assert.match(ownerLongImage, /<LongImageExportPanel/);
   assert.match(longImageEditorAction, /ownerPage\.id !== input\.data\.sharePageId/);
-  assert.match(shareVisibilityFields, /LongImageSettingsFields/);
+  assert.match(
+    shareSettingsFields,
+    /ShareSettingSection title="Trip image">\s*<LongImageSettingsFields/,
+  );
+  assert.match(
+    shareSettingsFields,
+    /<ShareSettingDisclosure[\s\S]*\{exportPanel\}\s*<\/ShareSettingDisclosure>/,
+  );
+  assert.doesNotMatch(shareSettingsFields, /DayPhotoPicker/);
   assert.match(shareBasicFields, /!existingPage \? \([\s\S]*public-share-variant/);
   assert.doesNotMatch(shareBasicFields, /Route \(fixed\)/);
   assert.ok(

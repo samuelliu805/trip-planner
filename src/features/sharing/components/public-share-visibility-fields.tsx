@@ -1,26 +1,35 @@
-import type { PublicItineraryLink } from "../types";
-import { LongImageSettingsFields } from "./long-image-settings-fields";
+import type { ReactNode } from "react";
+import { Localized } from "@/features/i18n/i18n-provider";
 import type { ShareSettings } from "./public-share-settings";
 import { ShareSettingOption, ShareSettingSection } from "./public-share-setting-card";
+
+function VisibilityGroup({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <fieldset className="min-w-0 space-y-2">
+      <legend className="text-sm leading-5 font-medium text-muted-foreground">
+        <Localized value={title} />
+      </legend>
+      {children}
+    </fieldset>
+  );
+}
 
 export function PublicShareVisibilityFields({
   onSettingChange,
   settings,
-  sharePages,
 }: {
   onSettingChange: <Key extends keyof ShareSettings>(key: Key, value: ShareSettings[Key]) => void;
   settings: ShareSettings;
-  sharePages: PublicItineraryLink[];
 }) {
   const showGooglePlacePhotoSetting = process.env.NEXT_PUBLIC_APP_REGION !== "cn";
 
   return (
-    <>
-      <ShareSettingSection title="Page content">
+    <ShareSettingSection title="Visibility and permissions">
+      <VisibilityGroup title="Page content">
         <div
           aria-label="Content included in the shareable page"
           data-i18n-aria-label={"Content included in the shareable page"}
-          className="grid min-w-0 gap-2 sm:grid-cols-2"
+          className="grid min-w-0 grid-cols-2 gap-x-2 gap-y-2 min-[1200px]:gap-y-0"
           role="group"
         >
           <ShareSettingOption
@@ -51,15 +60,10 @@ export function PublicShareVisibilityFields({
             onCheckedChange={(value) => onSettingChange("showQuickActionLinks", value)}
           />
         </div>
-        <LongImageSettingsFields
-          onSettingChange={onSettingChange}
-          settings={settings}
-          sharePages={sharePages}
-        />
-      </ShareSettingSection>
+      </VisibilityGroup>
 
-      <ShareSettingSection title="Trip details">
-        <div className="grid min-w-0 gap-2 sm:grid-cols-2" role="group">
+      <VisibilityGroup title="Trip details">
+        <div className="grid min-w-0 grid-cols-2 gap-x-2 gap-y-2 min-[1200px]:gap-y-0" role="group">
           <ShareSettingOption
             checked={settings.showTimes}
             label="Times"
@@ -71,10 +75,10 @@ export function PublicShareVisibilityFields({
             onCheckedChange={(value) => onSettingChange("showAddresses", value)}
           />
         </div>
-      </ShareSettingSection>
+      </VisibilityGroup>
 
-      <ShareSettingSection title="Visitor tools">
-        <div className="grid min-w-0 gap-2 sm:grid-cols-2" role="group">
+      <VisibilityGroup title="Visitor tools">
+        <div className="grid min-w-0 grid-cols-2 gap-x-2 gap-y-2 min-[1200px]:gap-y-0" role="group">
           <ShareSettingOption
             checked={settings.allowRouteExplore}
             label="Route exploration"
@@ -86,7 +90,7 @@ export function PublicShareVisibilityFields({
             onCheckedChange={(value) => onSettingChange("allowLongImageDownload", value)}
           />
         </div>
-      </ShareSettingSection>
-    </>
+      </VisibilityGroup>
+    </ShareSettingSection>
   );
 }

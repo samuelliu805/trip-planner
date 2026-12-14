@@ -3263,74 +3263,150 @@ try {
     assert.equal(await input.inputValue(), "后续输入@example.com");
   });
   await scenario(
-    "share daily photos persist, respect permissions and return to automatic",
+    "share settings group export and use automatic photos without loading attachments",
     async (page) => {
-      const ref = "e".repeat(64);
-      const valid = {
-        publicRef: ref,
-        kind: "image",
-        status: "ready",
-        includeInShare: true,
-        fileName: "Lake.jpg",
-      };
-      workspace.days[0].items[0].attachments = [
-        valid,
-        { ...valid, publicRef: "a".repeat(64), fileName: "Private.jpg", includeInShare: false },
-        { ...valid, publicRef: "b".repeat(64), fileName: "Draft.jpg", draft: true },
-        { ...valid, publicRef: "c".repeat(64), fileName: "Document.pdf", kind: "document" },
-        { ...valid, publicRef: "d".repeat(64), fileName: "Pending.jpg", status: "pending" },
-      ];
-      const thumbs = [];
-      await page.route("**/assets/*?variant=thumbnail", (route) => {
-        thumbs.push(new URL(route.request().url()).pathname.split("/").at(-1));
-        return route.fulfill({
-          contentType: "image/svg+xml",
-          body: '<svg xmlns="http://www.w3.org/2000/svg" width="80" height="80"><rect width="80" height="80" fill="teal"/></svg>',
-        });
-      });
       const button = (name) => page.getByRole("button", { name, exact: true });
-      const open = async () => {
-        await button("Share trip").click();
-        await page.getByText("Advanced settings", { exact: true }).click();
-      };
-      await open();
-      assert.equal(await button("Choose daily photos").count(), 0);
-      await page.getByRole("checkbox", { name: "Attachments", exact: true }).click();
-      await button("Choose daily photos").click();
-      await button("Lake.jpg").click();
-      assert.equal(await button("Lake.jpg").getAttribute("aria-pressed"), "true");
+      const dialog = page.locator(".public-share-settings-dialog");
+      const summary = dialog.locator("summary").filter({ hasText: "Advanced settings" });
+      const advanced = dialog.locator("details").filter({ has: page.locator("#share-title") });
+      const exportRegion = dialog.getByRole("region", { name: "Export itinerary", exact: true });
+      const photoRequests = [];
+      page.on("request", (request) => {
+        if (/variant=thumbnail|public-place-photo/.test(request.url()))
+          photoRequests.push(request.resourceType());
+      });
+      await button("Share trip").click();
+      await button("Create and publish").click();
+      await dialog.locator('[aria-label="Published shareable page"]').waitFor();
+      assert.equal(await exportRegion.isVisible(), false);
+      await summary.click();
+      await exportRegion.waitFor();
       assert.equal(
-        await page
-          .getByRole("button", { name: /Private.jpg|Draft.jpg|Document.pdf|Pending.jpg/ })
-          .count(),
-        0,
+        await advanced
+          .getByRole("heading")
+          .allTextContents()
+          .then((t) => t.join("|")),
+        "Shareable pages|Landing view and text|Visibility and permissions|Trip image|Export itinerary",
       );
-      await button("Lake.jpg")
-        .locator("img")
-        .evaluate((el) => el.decode());
-      assert.deepEqual(thumbs, [ref]);
+      assert.equal(await advanced.getByText("Shareable page", { exact: true }).count(), 0);
+      assert.equal(
+        await advanced.getByRole("combobox", { name: "Shareable page", exact: true }).count(),
+        1,
+      );
+      assert.equal(
+        await advanced
+          .getByRole("heading", { name: "Trip image" })
+          .locator("..")
+          .locator("#long-image-qr-destination")
+          .count(),
+        1,
+      );
+      await page.getByRole("checkbox", { name: "Attachments", exact: true }).click();
+      assert.equal(await button("Choose daily photos").count(), 0);
+      assert.equal(await advanced.getByText("Daily photos", { exact: true }).count(), 0);
       for (const width of [390, 430, 1280]) {
         await page.setViewportSize({ width, height: 844 });
-        const size = await button("Lake.jpg").boundingBox();
-        assert.ok(
-          size.width >= 44 && size.height >= 44 && size.x >= 0 && size.x + size.width <= width,
-          JSON.stringify(size),
+        await dialog.evaluate((node) =>
+          Promise.all(
+            node.getAnimations().map((animation) => animation.finished.catch(() => undefined)),
+          ),
         );
+        await summary.scrollIntoViewIfNeeded();
+        const layout = await advanced.evaluate((details) => {
+          const heading = details.querySelector("h3");
+          const field = details.querySelector("label[for=share-title]");
+          const bounds = details.getBoundingClientRect();
+          const visible = [
+            ...details.querySelectorAll(
+              'button:not([role="checkbox"]),label[for],select,a[download]',
+            ),
+          ]
+            .filter(
+              (el) => el.tagName !== "LABEL" || el.control?.getAttribute("role") === "checkbox",
+            )
+            .map((el) => el.getBoundingClientRect())
+            .filter((box) => box.width && box.height);
+          return {
+            fits:
+              bounds.left >= 0 &&
+              bounds.right <= innerWidth &&
+              details.scrollWidth <= details.clientWidth + 1,
+            headingSize: parseFloat(getComputedStyle(heading).fontSize),
+            labelSize: parseFloat(getComputedStyle(field).fontSize),
+            controls: visible.filter(
+              (box) => box.height < 43.9 || box.x < 0 || box.right > innerWidth,
+            ).length,
+          };
+        });
+        assert.ok(
+          layout.fits && layout.headingSize > layout.labelSize && layout.controls === 0,
+          JSON.stringify({ width, layout }),
+        );
+        if (process.env.SHARE_UI_TEST_DIR) {
+          await advanced
+            .locator("#share-title")
+            .evaluate((node) => node.scrollIntoView({ block: "center" }));
+          await dialog.screenshot({
+            path: `${process.env.SHARE_UI_TEST_DIR}/settings-${width}.png`,
+          });
+          await exportRegion.scrollIntoViewIfNeeded();
+          await dialog.screenshot({ path: `${process.env.SHARE_UI_TEST_DIR}/export-${width}.png` });
+        }
       }
-      await button("Create and publish").click();
-      await page.locator('[aria-label="Published shareable page"]').waitFor();
-      assert.deepEqual(shareLinks[0].dayPhotos, { [workspace.days[0].id]: ref });
-      await page.keyboard.press("Escape");
-      await page.reload();
-      await open();
-      await button("Choose daily photos").click();
-      await page.locator('button[aria-label="Lake.jpg"][aria-pressed=true]').waitFor();
-      await button("Automatic").click();
+      await exportRegion.locator("select").selectOption("csv");
+      assert.match(await exportRegion.locator("input").inputValue(), /format=csv$/);
+      await summary.click();
+      assert.equal(await exportRegion.isVisible(), false);
       await button("Publish changes").click();
       await page.waitForFunction(() =>
         window.__sharing.completed.some((row) => row.result?.data?.version === 2),
       );
-      assert.deepEqual(shareLinks[0].dayPhotos, {});
+      assert.equal(shareLinks[0].showAttachments, true);
+      assert.equal(shareLinks[0].dayPhotos, undefined);
+      assert.deepEqual(photoRequests, []);
+      await page.keyboard.press("Escape");
+      await page.reload();
+      await button("Share trip").click();
+      await summary.click();
+      await dialog
+        .getByRole("checkbox", { name: "Attachments", exact: true, checked: true })
+        .waitFor();
+      await exportRegion.waitFor();
+      await page.addInitScript(() => {
+        window.__locale = "zh-CN";
+      });
+      await page.reload();
+      await page.getByRole("button", { name: "分享行程", exact: true }).click();
+      const zhExport = dialog.getByRole("region", { name: "导出行程", exact: true });
+      assert.equal(await zhExport.isVisible(), false);
+      await dialog.locator("summary").filter({ hasText: "高级设置" }).click();
+      await zhExport.waitFor();
+      assert.equal(await advanced.getByText("分享页面", { exact: true }).count(), 1);
+      assert.match(await advanced.locator("#share-page-picker").innerText(), /分享页面 1/);
+      assert.equal(await advanced.getByText("新建分享页面", { exact: true }).count(), 1);
+      assert.deepEqual(await advanced.getByRole("heading").allTextContents(), [
+        "分享页面",
+        "默认视图与文案",
+        "显示与权限",
+        "行程长图",
+        "导出行程",
+      ]);
+      for (const width of [390, 430, 1280]) {
+        await page.setViewportSize({ width, height: 844 });
+        await advanced
+          .locator("#share-page-picker")
+          .evaluate((node) => node.scrollIntoView({ block: "center" }));
+        assert.ok(await advanced.evaluate((node) => node.scrollWidth <= node.clientWidth + 1));
+        if (process.env.SHARE_UI_TEST_DIR) {
+          await dialog.screenshot({ path: `${process.env.SHARE_UI_TEST_DIR}/zh-${width}.png` });
+          await advanced
+            .getByText("页面内容", { exact: true })
+            .evaluate((node) => node.scrollIntoView({ block: "start" }));
+          await dialog.screenshot({
+            path: `${process.env.SHARE_UI_TEST_DIR}/zh-permissions-${width}.png`,
+          });
+        }
+      }
     },
   );
   await scenario(
