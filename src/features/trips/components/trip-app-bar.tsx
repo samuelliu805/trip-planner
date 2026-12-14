@@ -1,9 +1,9 @@
 "use client";
 
-import { BrandMark } from "@/features/landing/brand-logo";
+import { TripReturnButton } from "./trip-return-button";
 import { PlannerSyncStatus } from "@/features/itinerary/components/planner-sync-status";
 import { Localized, T, useI18n } from "@/features/i18n/i18n-provider";
-import { ArrowLeft, CloudUpload, Lightbulb, LoaderCircle, Plus, Table2 } from "lucide-react";
+import { CloudUpload, Lightbulb, LoaderCircle, Plus, Table2 } from "lucide-react";
 import Link, { useLinkStatus } from "next/link";
 import { useState, type ReactNode } from "react";
 
@@ -129,8 +129,6 @@ export function TripAppBar({
   variantControls,
   variantId,
 }: TripAppBarProps) {
-  const { t } = useI18n();
-  const backLabel = guestExperience ? "Back to home" : "Back to Trips";
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [peopleOpen, setPeopleOpen] = useState(false);
   const [deletePending, setDeletePending] = useState(false);
@@ -157,19 +155,14 @@ export function TripAppBar({
           }`}
         >
           <div className="flex min-w-0 flex-1 items-center gap-1.5 sm:gap-2">
-            <Button
-              aria-label={t(backLabel)}
-              title={t(backLabel)}
-              className="-ml-1 size-11 shrink-0 p-0"
-              data-i18n-aria-label={backLabel}
-              onClick={() => window.location.assign(guestExperience ? "/" : "/trips")}
-              variant="ghost"
-            >
-              <ArrowLeft aria-hidden="true" className="size-4 min-[1200px]:hidden" />
-              <span className="hidden min-[1200px]:flex [&>svg]:h-6 [&>svg]:w-9">
-                <BrandMark />
-              </span>
-            </Button>
+            {guestExperience ? (
+              <TripReturnButton label="Back to home" onClick={() => window.location.assign("/")} />
+            ) : (
+              <TripReturnButton
+                label="Back to Trips"
+                onClick={() => window.location.assign("/trips")}
+              />
+            )}
             <div className="min-w-0 flex-1" title={title}>
               <h1 className="sr-only">{title}</h1>
               {variantControls}
