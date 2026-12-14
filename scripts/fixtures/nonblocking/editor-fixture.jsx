@@ -10,6 +10,7 @@ import {
 } from "../../../src/features/itinerary/planner-outbox-provider";
 import { PlannerItemEditorDialog } from "../../../src/features/itinerary/components/planner-item-editor-dialog";
 import { PlannerItemRow } from "../../../src/features/itinerary/components/planner-item-row";
+import { deriveDayLocality } from "../../../src/features/itinerary/locality";
 import { PlannerSyncStatus } from "../../../src/features/itinerary/components/planner-sync-status";
 import { PlannerCellContextMenu } from "../../../src/features/itinerary/components/planner-cell-context-menu";
 import { ArrangeActivitiesSheet } from "../../../src/features/itinerary/components/arrange-activities-sheet";
@@ -47,6 +48,7 @@ const initial = window.__initial;
 window.__settingsInputValid = (input) => updateTripSchema.safeParse(input).success;
 client.setQueryData(plannerQueryKey(initial.variant.trip_id, initial.variant.id), initial);
 window.__client = client;
+window.__cities = (day) => deriveDayLocality(day).localities.map(({ label }) => label);
 function EditorFixture() {
   const runtime = usePlannerOutbox();
   const ideas = useResearchSync(initial.variant.trip_id);
@@ -312,7 +314,7 @@ function OwnedEditorFixture() {
 }
 createRoot(document.getElementById("fixture")).render(
   <QueryClientProvider client={client}>
-    <I18nProvider initialLocale="en">
+    <I18nProvider initialLocale={window.__locale ?? "en"}>
       <DraftScopeProvider actorId={window.__actor ?? "e2e-account-A"}>
         {location.pathname === "/background" ? (
           <>

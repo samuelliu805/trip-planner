@@ -22,7 +22,7 @@ export function DayPhoto({
   const item = townOnly ? undefined : publicGoogleCoverItem(day);
   const source = townOnly ? day.cityPhotoSource : day.photoSource;
   const { observerRef, photo, canLoad, failed } = usePublicPlacePhoto(source?.ref ?? item?.ref);
-  const reserved = reserveSpace && canLoad;
+  const reserved = canLoad && (reserveSpace || (backdrop && !failed));
   useLayoutEffect(() => {
     if (!photo) return;
     // The decoded image has just entered the DOM. Let a continuous reader

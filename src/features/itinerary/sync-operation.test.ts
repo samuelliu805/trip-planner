@@ -428,6 +428,27 @@ test("stale day reads preserve collection positions while newer item text may st
   assert.equal(reordered.sort_order, 7, "a newer collection still advances position");
 });
 
+test("equal collection versions keep the fresher day order and place, in either merge direction", () => {
+  const older = workspace();
+  const newer = structuredClone(older);
+  newer.days[0].content_version++;
+  const updated = newer.days[0].items[0];
+  updated.sort_order = 0;
+  updated.place = {
+    id: id(500),
+    displayName: "Town",
+    localityName: "Town",
+  } as ItineraryItem["place"];
+  for (const [a, b] of [
+    [older, newer],
+    [newer, older],
+  ]) {
+    const result = mergeConfirmedWorkspace(a, b).days[0].items[0];
+    assert.equal(result.sort_order, 0);
+    assert.equal(result.place?.localityName, "Town");
+  }
+});
+
 test("accepted item updates project the same canonical positions as their frozen RPC", () => {
   const initial = workspace();
   initial.days[0].items.push({ ...item(22), type: "hotel", sort_order: 1 });

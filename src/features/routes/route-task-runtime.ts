@@ -6,6 +6,8 @@ import { registerSyncQueue, subscribeSync, tripSyncQueues } from "../editing/syn
 import { isAccountActive, registerAccountQueue } from "../editing/account-runtime";
 import { hasScopeReceipt } from "../editing/dependency-receipts";
 import { plannerQueryKey } from "../itinerary/planner-query";
+import { retryTransientRead } from "../../platform/transient-read";
+import { workspaceReadRecovery } from "../itinerary/resume-workspace-reads";
 import { loadPlannerWorkspace } from "../itinerary/actions";
 import { ownedPlannerRuntime } from "../itinerary/planner-runtime-owner";
 import type { PlannerWorkspace } from "../itinerary/types";
@@ -62,6 +64,7 @@ export class RouteTaskRuntime {
     subscribeSync(() => {
       void this.queue.pump();
     });
+    const resumeReads = workspaceReadRecovery(this.queue, (op) => this.ack(op));
     registerAccountQueue(scope[1], (enabled) => {
       if (enabled) {
         this.reloadCheckpoint();
@@ -69,12 +72,7 @@ export class RouteTaskRuntime {
       }
       this.queue.setEnabled(enabled);
       this.publish();
-      if (enabled)
-        this.queue.operations
-          .filter((op) => op.ack !== undefined)
-          .forEach((op) => {
-            void this.ack(op).catch(() => {});
-          });
+      if (enabled) resumeReads();
     });
   }
   private parentComplete(id: string) {
@@ -218,7 +216,9 @@ export class RouteTaskRuntime {
     };
     if (!ack) return;
     if (ack.kind !== "overview") {
-      const loaded = await routeRequest(loadPlannerWorkspace(this.scope[2], this.scope[3]));
+      const loaded = await routeRequest(
+        retryTransientRead(() => loadPlannerWorkspace(this.scope[2], this.scope[3])),
+      );
       if (!isAccountActive(this.scope[1])) return;
       if (!loaded.data) throw new Error(loaded.error ?? "The saved route could not be recovered.");
       ownedPlannerRuntime(this.scope, this.client, loaded.data, { confirmedRead: true });

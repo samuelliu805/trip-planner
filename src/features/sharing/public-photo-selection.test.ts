@@ -214,3 +214,29 @@ test("the longest-stay town reuses its existing scenic POI; service locations an
   itinerary.settings.showPlacePhotos = false;
   assert.equal(editionCoverPhoto(withPublicCityPhotos(itinerary, sources)), undefined);
 });
+
+test("ski destinations can illustrate the overnight town without a separate saved city", () => {
+  const itinerary: PublicItinerary = structuredClone(parisPublicItinerary);
+  itinerary.settings.showPlacePhotos = true;
+  const day = itinerary.days[0];
+  itinerary.days = [day];
+  const activity = day.items.find((item) => item.type === "activity")!;
+  const hotel = day.items.find((item) => item.type === "hotel")!;
+  day.items = [activity, hotel];
+  hotel.place!.localityName = "Kutchan";
+  hotel.place!.countryCode = "JP";
+  activity.place = {
+    localityName: "Kutchan",
+    countryCode: "JP",
+    googlePlaceId: "ski",
+    displayName: "",
+  };
+  for (const name of ["Hanazono Resort", "滑雪场", "スキー場"]) {
+    activity.title = activity.place.displayName = name;
+    const selected = withPublicCityPhotos(itinerary, []);
+    assert.equal(selected.days[0].photoSource?.ref, activity.ref);
+    assert.equal(editionCoverPhoto(selected)?.source.googlePlaceId, "ski");
+  }
+  activity.title = activity.place.displayName = "Resort Hotel";
+  assert.equal(editionCoverPhoto(withPublicCityPhotos(itinerary, [])), undefined);
+});

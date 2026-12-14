@@ -32,6 +32,33 @@ export const plannerZhCN: Record<string, string> = {
   Synced: "已同步",
   "Sync failed": "同步失败",
   Conflict: "存在冲突",
+  "This item or day was removed. Download your edit before discarding it.":
+    "这项内容或当天行程已被删除。请先下载修改备份，再放弃本地更改。",
+  "This item was removed. Download your local edit to recover it.":
+    "该项目已被删除，请下载本地修改以便恢复。",
+  "This edit has dependent structural changes. Download the draft and review those changes first.":
+    "后续的行程调整依赖这条修改。请先下载备份，核对这些调整。",
+  "Review edits": "修改待确认",
+  "Clear items": "清空项目",
+  "Reorder days": "调整日期顺序",
+  "Could not reach the server. Your change is saved on this device. Check your connection and retry.":
+    "暂时连不上服务器。修改已保存在这台设备上，请检查网络后重试。",
+  "The saved item changed. Reapply your edit to overwrite it, or discard your edit to keep the saved version.":
+    "这项内容已有新版本。重新应用会用本地修改覆盖新版本，放弃更改会保留新版本。",
+  "The route or its stops changed. Review the latest route before calculating again.":
+    "路线或停靠点已变化。请打开路线，核对最新配置后重新计算。",
+  "The saved version changed. Download your local change before discarding it, then review the latest version.":
+    "行程已有新版本，本地修改未同步。建议先下载备份，再放弃这条修改并核对最新版本。",
+  "Could not reach the server. Check your connection and try again.":
+    "暂时连不上服务器，请检查网络后重试。",
+  "Check that you are signed in and can edit this trip, then retry.":
+    "请确认已登录且有权编辑此行程，然后重试。",
+  "Could not confirm this change. Retry or download a copy before discarding it.":
+    "暂时无法确认修改是否已保存。请重试，或先下载备份再放弃更改。",
+  "This browser could not save changes. Keep this page open and check available storage.":
+    "浏览器无法在本地保存修改。请保持页面打开，并检查可用存储空间。",
+  "A place lookup or upload failed. Check your connection and retry in the editor.":
+    "地点查询或上传失败，请检查网络后回到编辑器重试。",
   Activities: "活动",
   Activity: "活动",
   "Activity name": "活动名称",

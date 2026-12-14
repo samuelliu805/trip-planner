@@ -48,7 +48,12 @@ export function mergeConfirmedWorkspace(
         next.content_version >= before.content_version && next.items_version >= before.items_version
           ? next
           : before;
-      const items = next.items_version >= before.items_version ? next.items : before.items;
+      const items =
+        next.items_version === before.items_version
+          ? row.items
+          : next.items_version > before.items_version
+            ? next.items
+            : before.items;
       return {
         ...row,
         day_number: day.day_number,
@@ -57,7 +62,12 @@ export function mergeConfirmedWorkspace(
           const previous = before.items.find((old) => old.id === item.id),
             latest = next.items.find((incoming) => incoming.id === item.id);
           if (!previous || !latest) return item;
-          const text = latest.version >= previous.version ? latest : previous;
+          const text =
+            latest.version === previous.version
+              ? item
+              : latest.version > previous.version
+                ? latest
+                : previous;
           return mergeAttachmentCollection(previous, {
             ...text,
             // Ordering changes may leave item text versions unchanged.
