@@ -274,6 +274,9 @@ export async function verifyEditorialPolish({ page, app, token, directory, photo
           const article = node.getBoundingClientRect();
           const img = node.querySelector("img").getBoundingClientRect();
           return {
+            exposed:
+              node.querySelector(".edition-overview-day-copy").getBoundingClientRect().top -
+              img.top,
             fills: ["top", "bottom", "left", "right"].every(
               (edge) => Math.abs(article[edge] - img[edge]) <= 2,
             ),
@@ -281,6 +284,7 @@ export async function verifyEditorialPolish({ page, app, token, directory, photo
               .backgroundColor,
           };
         });
+        assert.ok(backdrop.exposed >= 120, "Show the photograph without a text overlay at rest.");
         assert.ok(backdrop.fills, "Ethereal overview photography fills the day card background.");
         assert.ok(
           backdrop.filter.includes("0.88"),

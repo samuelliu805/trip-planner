@@ -1,7 +1,6 @@
 "use client";
 import type { PlannerHistory } from "./planner-history";
 import { acceptPlannerIntent } from "./accept-planner-intent";
-
 import { type QueryClient } from "@tanstack/react-query";
 import { DurableOutbox, type OutboxOperation } from "../editing/outbox";
 import { loadPlannerWorkspace } from "./actions";
@@ -46,18 +45,14 @@ export class PlannerSyncRuntime {
     this.client = client;
     this.confirmed = workspace;
     this.storage = storage;
+    this.variantId = workspace.variant.id;
     this.checkpointKey = `trip-planner:sync-baseline:v1:${JSON.stringify(scope)}`;
     try {
-      const cached = JSON.parse(
-        storage.getItem(this.checkpointKey) ?? "null",
-      ) as PlannerWorkspace | null;
-      if (cached?.variant.id === workspace.variant.id && Array.isArray(cached.days))
-        this.confirmed = mergeConfirmedWorkspace(this.confirmed, cached);
+      this.mergeCheckpoint();
     } catch {
       /* Current validated server data remains the baseline; queued intents are retained. */
     }
     this.tripId = workspace.variant.trip_id;
-    this.variantId = workspace.variant.id;
     const prefix = `trip-planner:outbox:v1:${JSON.stringify(scope)}`;
     this.queue = new DurableOutbox(
       prefix,
@@ -71,18 +66,15 @@ export class PlannerSyncRuntime {
       (id) => hasScopeReceipt(storage, scope, id),
     );
     // Retained ACKs restore confirmed deltas before replaying unsent intents.
-    this.queue.operations
-      .filter(({ status }) => status === "acknowledged")
-      .forEach((operation) => {
-        void this.acknowledge(operation).catch(() => {
-          /* The durable ACK remains recoverable. */
-        });
+    for (const operation of this.queue.operations) {
+      if (operation.status !== "acknowledged") continue;
+      void this.acknowledge(operation).catch(() => {
+        /* The durable ACK remains recoverable. */
       });
+    }
     this.queue.subscribe(() => this.publish());
     registerSyncQueue({ scope, queue: this.queue, reapply: (id) => this.reapplyItem(id) });
-    subscribeSync(() => {
-      void this.queue.pump();
-    });
+    subscribeSync(() => void this.queue.pump());
   }
 
   attach(client: QueryClient, workspace?: PlannerWorkspace) {
@@ -211,12 +203,18 @@ export class PlannerSyncRuntime {
     this.publish();
   }
 
-  reloadCheckpoint() {
+  private mergeCheckpoint() {
     const cached = JSON.parse(
       this.storage.getItem(this.checkpointKey) ?? "null",
     ) as PlannerWorkspace | null;
+    // A persisted snapshot can advance versions from another tab. On ties keep
+    // the live read, including its order and the joined place/locality fields.
     if (cached?.variant.id === this.variantId && Array.isArray(cached.days))
-      this.confirmed = mergeConfirmedWorkspace(this.confirmed, cached);
+      this.confirmed = mergeConfirmedWorkspace(cached, this.confirmed);
+  }
+
+  reloadCheckpoint() {
+    this.mergeCheckpoint();
     this.publish();
   }
 
@@ -293,11 +291,7 @@ export class PlannerSyncRuntime {
 
   private async persistConfirmed() {
     const checkpoint = async () => {
-      const cached = JSON.parse(
-        this.storage.getItem(this.checkpointKey) ?? "null",
-      ) as PlannerWorkspace | null;
-      if (cached?.variant.id === this.variantId && Array.isArray(cached.days))
-        this.confirmed = mergeConfirmedWorkspace(this.confirmed, cached);
+      this.mergeCheckpoint();
       this.storage.setItem(this.checkpointKey, JSON.stringify(this.confirmed));
     };
     if (navigator.locks) await navigator.locks.request(this.checkpointKey, checkpoint);

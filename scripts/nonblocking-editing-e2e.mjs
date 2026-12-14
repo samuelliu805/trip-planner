@@ -2627,6 +2627,86 @@ try {
         }
       },
     );
+  await scenario(
+    "editing another day never flashes an older rental and airport city order",
+    async (page) => {
+      delay = 550;
+      await page.evaluate(() => {
+        const stale = structuredClone(window.__initial);
+        const items = stale.days[1].items;
+        // A previously saved order can share the same text and collection versions.
+        items[0].sort_order = 2;
+        items[2].sort_order = 0;
+        localStorage.setItem(window.__runtime.checkpointKey, JSON.stringify(stale));
+        window.__cityFrames = [];
+        window.__client.getQueryCache().subscribe(({ query }) => {
+          if (query.queryKey[0] === "planner")
+            window.__cityFrames.push(window.__cities(query.state.data.days[1]));
+        });
+      });
+      await page.getByRole("button", { name: "Edit first", exact: true }).click();
+      await title(page).fill("Updated a different day");
+      await saveItem(page);
+      await synced(page);
+      const frames = await page.evaluate(() => window.__cityFrames);
+      assert.ok(frames.length >= 2);
+      for (const frame of frames) assert.deepEqual(frame, ["Chitose", "Obanazawa", "Yamagata"]);
+    },
+    () => {
+      const day = workspace.days[1];
+      day.date = "2027-02-25";
+      day.items = ["Chitose", "Chitose", "Obanazawa", "Yamagata"].map((localityName, index) => ({
+        ...day.items[0],
+        id: randomUUID(),
+        type: ["car_rental", "activity", "activity", "hotel"][index],
+        sort_order: index,
+        place: { id: randomUUID(), localityName, countryCode: "JP", displayName: localityName },
+      }));
+    },
+  );
+  await scenario(
+    "sync status explains a lost connection and a real conflict separately",
+    async (page) => {
+      fault = 409;
+      await page.getByRole("button", { name: "Edit first", exact: true }).click();
+      await title(page).fill("Conflicting edit");
+      await saveItem(page);
+      await page.locator('[data-sync-status="Conflict"]').waitFor();
+      await page.route("**/mock", (route) => route.abort("internetdisconnected"), { times: 1 });
+      await page.getByRole("button", { name: "Edit other day", exact: true }).click();
+      await title(page).fill("Offline edit");
+      await saveItem(page);
+      await page.waitForFunction(() =>
+        window.__runtime.queue.operations.some((op) => op.status === "failed"),
+      );
+      await page.locator("[data-sync-trigger]").click();
+      const panel = page.locator("[data-radix-popper-content-wrapper]");
+      await panel.getByText(/Day 1.*Edit item.*Conflicting edit/).waitFor();
+      await panel.getByText(/Day 2.*Edit item.*Offline edit/).waitFor();
+      assert.match(await panel.innerText(), /saved item changed/);
+      assert.match(await panel.innerText(), /Check your connection and retry/);
+      assert.doesNotMatch(await panel.innerText(), /Failed to fetch|HTTP 409/i);
+      const retry = panel.getByRole("button", { name: "Retry", exact: true });
+      assert.equal(await retry.count(), 1);
+      assert.equal(await panel.getByRole("button", { name: "Reapply my changes" }).count(), 1);
+      await page.addInitScript(() => {
+        window.__locale = "zh-CN";
+      });
+      await page.reload();
+      await page.getByRole("button", { name: "修改待确认" }).click();
+      await panel.getByText(/第2天.*编辑项目.*Offline edit/).waitFor();
+      assert.match(await panel.innerText(), /修改已保存在这台设备上/);
+      assert.doesNotMatch(await panel.innerText(), /Failed to fetch|HTTP 409/i);
+      await panel.getByRole("button", { name: "重试", exact: true }).click();
+      await page.waitForFunction(() =>
+        window.__runtime.queue.operations.every((op) => op.status === "conflict"),
+      );
+      await panel.getByText(/Offline edit/).waitFor({ state: "detached" });
+      assert.equal(workspace.days[1].items[0].title, "Offline edit");
+      assert.notEqual(workspace.days[0].items[0].title, "Conflicting edit");
+      assert.equal(await panel.getByRole("button", { name: "重新应用我的更改" }).count(), 1);
+    },
+  );
   for (const status of [401, 403, 404, 409, 500])
     await scenario(`HTTP ${status} preserves edit and independent B`, async (page) => {
       fault = status;

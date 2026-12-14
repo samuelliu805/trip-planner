@@ -1,10 +1,27 @@
 .public-template-ethereal .itinerary-edition .edition-overview-day-card {
+  --photo-height: clamp(132px, 14vw, 192px);
   isolation: isolate;
   overflow: hidden;
   padding-top: 0;
   border: 1px solid #d1d8c6;
   border-radius: 3px;
   background: #f7f6ee;
+}
+/* Keep a clear window onto the photo above the translucent reading surface. */
+.public-template-ethereal
+  .itinerary-edition
+  .edition-overview-day-card:has(.edition-photo-backdrop)
+  .edition-overview-day-copy {
+  margin-top: var(--photo-height);
+}
+.public-template-ethereal .itinerary-edition .edition-photo-backdrop .edition-photo-placeholder {
+  position: absolute;
+  inset: 0 0 auto;
+  height: var(--photo-height);
+}
+.public-template-ethereal .itinerary-edition .edition-photo-backdrop[data-photo-state="pending"] {
+  position: absolute;
+  inset: 0;
 }
 .public-template-ethereal .itinerary-edition .edition-overview-day-copy {
   position: relative;
