@@ -37,8 +37,6 @@ type PublicCalculationStop = {
 };
 
 function managementError(error?: string) {
-  if (error?.includes("PUBLIC_DAY_PHOTO_UNAVAILABLE"))
-    return "A selected photo is no longer shared on that day. Choose another photo or reset to automatic.";
   if (error?.includes("PUBLIC_LINK_ACTIVE_EXISTS"))
     return "This route already has an active public link.";
   if (error?.includes("PUBLIC_TEMPLATE_UNAVAILABLE"))
@@ -105,18 +103,12 @@ export async function createPublicItineraryLink(
       result: { error: "Review the public link settings." },
     });
   const database = await getRelationalDatabase();
-  const args = {
+  const { data, error } = await database.rpc("create_share_page_v4", {
     expected_variant_version: parsed.data.expectedVariantVersion,
     target_operation_id: parsed.data.operationId,
     target_variant_id: parsed.data.variantId,
     ...rpcSettings(parsed.data),
-  };
-  const { data, error } = parsed.data.dayPhotos
-    ? await database.rpc("create_share_page_v5", {
-        ...args,
-        requested_day_photos: parsed.data.showAttachments ? parsed.data.dayPhotos : {},
-      })
-    : await database.rpc("create_share_page_v4", args);
+  });
   if (error)
     return reportSharingMutation({
       artifact: "page",
@@ -159,18 +151,12 @@ export async function updatePublicItineraryLink(
       result: { error: "Review the public link settings." },
     });
   const database = await getRelationalDatabase();
-  const args = {
+  const { data, error } = await database.rpc("update_share_page_v4", {
     expected_version: expectedVersion,
     target_operation_id: settings.data.operationId,
     target_share_page_id: linkId,
     ...rpcSettings(settings.data),
-  };
-  const { data, error } = settings.data.dayPhotos
-    ? await database.rpc("update_share_page_v5", {
-        ...args,
-        requested_day_photos: settings.data.showAttachments ? settings.data.dayPhotos : {},
-      })
-    : await database.rpc("update_share_page_v4", args);
+  });
   if (error)
     return reportSharingMutation({
       artifact: "page",

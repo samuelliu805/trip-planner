@@ -254,6 +254,7 @@ export const publicItinerarySchema = z
 
 export const unavailablePublicItinerarySchema = z.object({ available: z.literal(false) }).strict();
 
+// Read older drafts and RPC results without using their retired manual photo choices.
 const dayPhotosSchema = z.record(z.uuid(), z.string().regex(/^[0-9a-f]{64}$/)).optional();
 
 export const publicItineraryLinkSchema = z

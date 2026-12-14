@@ -1,9 +1,9 @@
 "use client";
 
-import { useLayoutEffect, useState } from "react";
+import { useLayoutEffect } from "react";
 import { T, useI18n } from "@/features/i18n/i18n-provider";
 import type { PublicItineraryDay } from "../../types";
-import { publicGoogleCoverItem, selectedDayPhoto } from "../../public-media-presentation";
+import { publicGoogleCoverItem } from "../../public-media-presentation";
 import { usePublicPlacePhoto } from "../public-photo-provider";
 import { PhotoPlaceholder } from "./photo-placeholder";
 
@@ -19,13 +19,9 @@ export function DayPhoto({
   reserveSpace?: boolean;
 }) {
   const { t } = useI18n();
-  const upload = !townOnly && selectedDayPhoto(day);
-  const [brokenUrl, setBrokenUrl] = useState<string>();
   const item = townOnly ? undefined : publicGoogleCoverItem(day);
   const source = townOnly ? day.cityPhotoSource : day.photoSource;
-  const { observerRef, photo, canLoad, failed } = usePublicPlacePhoto(
-    upload ? undefined : (source?.ref ?? item?.ref),
-  );
+  const { observerRef, photo, canLoad, failed } = usePublicPlacePhoto(source?.ref ?? item?.ref);
   const reserved = canLoad && (reserveSpace || (backdrop && !failed));
   useLayoutEffect(() => {
     if (!photo) return;
@@ -33,33 +29,6 @@ export function DayPhoto({
     // restore its explicit chapter anchor before this commit can be painted.
     observerRef.current?.dispatchEvent(new Event("public-photo-ready", { bubbles: true }));
   }, [observerRef, photo]);
-  if (upload) {
-    if (brokenUrl === upload.url) return null;
-    return (
-      <div
-        className={`edition-photo-slot edition-photo-reserved${backdrop ? " edition-photo-backdrop" : ""}`}
-        data-photo-state="ready"
-        data-photo-source="attachment"
-      >
-        <figure className="edition-photo">
-          <div className="edition-photo-frame">
-            {/* eslint-disable-next-line @next/next/no-img-element -- use the original token-scoped attachment access route. */}
-            <img
-              alt={upload.alt || upload.label}
-              loading="lazy"
-              src={upload.url}
-              onError={() => setBrokenUrl(upload.url)}
-              onLoad={(event) =>
-                event.currentTarget.dispatchEvent(
-                  new Event("public-photo-ready", { bubbles: true }),
-                )
-              }
-            />
-          </div>
-        </figure>
-      </div>
-    );
-  }
   const image = photo ? (
     // eslint-disable-next-line @next/next/no-img-element -- reuse the decoded provider photo.
     <img

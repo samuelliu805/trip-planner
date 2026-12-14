@@ -108,6 +108,33 @@ export function buildPublicMarkers(
   return [...activityMarkers, ...stageMarkers];
 }
 
+/**
+ * The table lists individual stops, including places without a locality. City
+ * stages are routing anchors, not the set of places visible on the table map.
+ * Repeated visits at one position share a pin; the map cycles their itemIds.
+ */
+export function publicTableMarkers(markers: PlannerMapMarker[], dayRefs?: ReadonlySet<string>) {
+  const positions = new Map<string, PlannerMapMarker>();
+  for (const marker of markers) {
+    if (dayRefs && !marker.itemIds.some((ref) => dayRefs.has(ref))) continue;
+    const key = `${marker.latitude}:${marker.longitude}`;
+    const existing = positions.get(key);
+    // buildPublicMarkers appends stages after places. Keep legacy city-only
+    // positions, but never put a second overlay over a real stop.
+    if (!existing) {
+      positions.set(key, marker);
+    } else if (marker.entries[0].kind !== "city") {
+      positions.set(key, {
+        ...existing,
+        accessibleLabel: [existing.accessibleLabel, marker.accessibleLabel].join(" · "),
+        entries: [...existing.entries, ...marker.entries],
+        itemIds: [...existing.itemIds, ...marker.itemIds],
+      });
+    }
+  }
+  return Array.from(positions.values());
+}
+
 type SafeLeg = PublicSavedRoute["legs"][number] | PublicRouteCalculation["legs"][number];
 
 export function buildPublicRouteLines(

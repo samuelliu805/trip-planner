@@ -4,7 +4,7 @@ import { T } from "@/features/i18n/i18n-provider";
 import type { PlannerVariant } from "@/features/itinerary/types";
 
 import type { PublicItineraryLink } from "../types";
-import { DayPhotoPicker } from "./day-photo-picker";
+import { LongImageSettingsFields } from "./long-image-settings-fields";
 import { PublicShareBasicFields } from "./public-share-basic-fields";
 import { PublicSharePageFields } from "./public-share-page-fields";
 import type { ShareSettings } from "./public-share-settings";
@@ -13,6 +13,7 @@ import { PublicShareVisibilityFields } from "./public-share-visibility-fields";
 
 export function PublicShareSettingsFields({
   existingPage,
+  exportPanel,
   longImagePanel,
   onChooseVariant,
   onSettingChange,
@@ -25,6 +26,7 @@ export function PublicShareSettingsFields({
   variants,
 }: {
   existingPage: boolean;
+  exportPanel: ReactNode;
   longImagePanel: ReactNode;
   onChooseVariant: (variantId: string) => void;
   onSettingChange: <Key extends keyof ShareSettings>(key: Key, value: ShareSettings[Key]) => void;
@@ -48,7 +50,7 @@ export function PublicShareSettingsFields({
       />
       <ShareSettingDisclosure title="Advanced settings">
         <ShareSettingSection title="Shareable pages">
-          <p className="text-xs leading-5 text-muted-foreground">
+          <p className="text-sm leading-5 text-pretty text-muted-foreground">
             <T message="Create multiple links with different routes, styles, and page settings." />
           </p>
           {pagePicker}
@@ -59,20 +61,16 @@ export function PublicShareSettingsFields({
           suggestedDescription={suggestedDescription}
           suggestedTitle={suggestedTitle}
         />
-        <PublicShareVisibilityFields
-          onSettingChange={onSettingChange}
-          settings={settings}
-          sharePages={sharePages}
-        />
-        {(settings.templateId === "ethereal" || settings.templateId === "journal") && (
-          <DayPhotoPicker
-            key={variantId}
-            variant={variants.find((variant) => variant.id === variantId)}
+        <PublicShareVisibilityFields onSettingChange={onSettingChange} settings={settings} />
+        <ShareSettingSection title="Trip image">
+          <LongImageSettingsFields
+            onSettingChange={onSettingChange}
             settings={settings}
-            onChange={(photos) => onSettingChange("dayPhotos", photos)}
+            sharePages={sharePages}
           />
-        )}
-        <ShareSettingSection title="Trip image">{longImagePanel}</ShareSettingSection>
+          {longImagePanel}
+        </ShareSettingSection>
+        {exportPanel}
       </ShareSettingDisclosure>
     </div>
   );

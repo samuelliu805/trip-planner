@@ -20,15 +20,15 @@ export function PublicSharePageFields({
 }) {
   return (
     <ShareSettingSection title="Landing view and text">
-      <fieldset className="space-y-2">
-        <legend className="text-sm font-medium">
+      <fieldset className="min-w-0 space-y-2">
+        <legend className="text-sm font-medium leading-5">
           <T message={"Opens on"} />
         </legend>
-        <div className="grid grid-cols-3 border">
+        <div className="grid grid-cols-3 overflow-hidden rounded-md border">
           {canonicalPublicViews.map((view) => (
             <button
               aria-pressed={settings.defaultView === view}
-              className="min-h-11 border-r px-2 text-sm font-medium last:border-r-0 aria-pressed:bg-primary aria-pressed:text-primary-foreground"
+              className="min-h-11 border-r px-2 text-sm font-normal last:border-r-0 aria-pressed:bg-primary aria-pressed:text-primary-foreground"
               key={view}
               onClick={() => onSettingChange("defaultView", view)}
               type="button"
@@ -39,8 +39,8 @@ export function PublicSharePageFields({
         </div>
       </fieldset>
 
-      <div className="space-y-3">
-        <div className="space-y-1.5">
+      <div className="space-y-4">
+        <div className="grid min-w-0 gap-2">
           <Label htmlFor="share-title">
             <T message={"Title"} />
           </Label>
@@ -52,7 +52,7 @@ export function PublicSharePageFields({
             value={settings.shareTitle}
           />
         </div>
-        <div className="space-y-1.5">
+        <div className="grid min-w-0 gap-2">
           <Label htmlFor="share-description">
             <T message={"Description"} />
           </Label>

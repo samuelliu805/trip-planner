@@ -200,10 +200,15 @@ export function PublicShareDialog({
               pending={pending}
               publicUrl={publicUrl}
             />
-            {activeLink ? (
-              <PublicItineraryExportActions key={activeLink.publicToken} publicUrl={publicUrl} />
-            ) : null}
             <PublicShareSettingsFields
+              exportPanel={
+                activeLink ? (
+                  <PublicItineraryExportActions
+                    key={activeLink.publicToken}
+                    publicUrl={publicUrl}
+                  />
+                ) : null
+              }
               existingPage={Boolean(activeLink)}
               longImagePanel={
                 activeLink ? (
@@ -223,9 +228,10 @@ export function PublicShareDialog({
               pagePicker={
                 <PublicSharePagePicker
                   links={links}
+                  hasDraft={editor.hasNewPageDraft}
                   onCreate={createAnotherPage}
                   onSelect={choosePage}
-                  selectedPageId={selectedPageId}
+                  selectedPageId={activeLink?.id ?? selectedPageId}
                   variants={variants}
                 />
               }

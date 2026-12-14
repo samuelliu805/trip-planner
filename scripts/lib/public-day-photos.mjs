@@ -34,16 +34,11 @@ export async function verifyDailyPhotos({ page, app, token, requests, svg }) {
       app.setFixture(fixture);
       await page.goto(`${app.baseUrl}/share/${token}?view=overview`);
       const panel = page.locator("#public-overview-panel");
-      const upload = panel.locator('[data-photo-source="attachment"]');
-      const img = upload.locator("img");
-      await img.scrollIntoViewIfNeeded();
-      await img.evaluate((el) => el.decode());
-      assert.equal(await img.getAttribute("src"), url);
-      assert.equal(await upload.locator("figcaption").count(), 0);
-      assert.equal(
-        await panel.locator('.edition-front [data-photo-source="attachment"]').count(),
-        0,
-      );
+      // Legacy selections are tolerated on read. Attachments no longer become covers.
+      const upload = panel.locator(`img[src="${url}"]`);
+      await panel.locator(".edition-overview-day-card").first().waitFor();
+      assert.equal(await upload.count(), 0);
+      assert.equal(await panel.locator('[data-photo-source="attachment"]').count(), 0);
       day.items[2].media = [];
       app.setFixture(fixture);
       await page.reload();

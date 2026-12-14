@@ -21,7 +21,7 @@ export function LongImageSettingsFields({
   sharePages: PublicItineraryLink[];
 }) {
   return (
-    <div className="min-w-0 space-y-1.5 sm:col-span-2">
+    <div className="grid min-w-0 gap-2">
       <Label htmlFor="long-image-qr-destination">
         <T message={"QR code opens"} />
       </Label>
@@ -41,7 +41,10 @@ export function LongImageSettingsFields({
             : settings.longImageQrDestination
         }
       >
-        <SelectTrigger className="min-h-11 min-w-0" id="long-image-qr-destination">
+        <SelectTrigger
+          className="min-h-11 min-w-0 [&>span]:truncate [&>svg]:shrink-0"
+          id="long-image-qr-destination"
+        >
           <SelectValue />
         </SelectTrigger>
         <SelectContent>

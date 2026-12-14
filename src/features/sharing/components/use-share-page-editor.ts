@@ -127,11 +127,7 @@ export function useSharePageEditor(
     setNotice("Set up a new shareable page. Existing links will not change.");
   }
   function setSetting<Key extends keyof ShareSettings>(key: Key, value: ShareSettings[Key]) {
-    fields.set("settings", (current) => ({
-      ...current,
-      [key]: value,
-      ...(key === "showAttachments" && !value && current.dayPhotos && { dayPhotos: {} }),
-    }));
+    fields.set("settings", (current) => ({ ...current, [key]: value }));
   }
   function save() {
     if (!owner || fields.getError() || queuedSignature) return;
@@ -267,16 +263,19 @@ export function useSharePageEditor(
     settings,
     activeLink,
     selectedPageWasRevoked,
+    hasNewPageDraft:
+      Boolean(fields.values.drafts[`new:${fields.values.draftId}`]) &&
+      !completed.some(
+        (row) =>
+          row.intent.kind === "share.save" && row.intent.pageKey === `new:${fields.values.draftId}`,
+      ),
     error: error ?? failure?.error,
     notice,
     conflict: conflict || failure?.status === "conflict",
     loading,
     pending: operations.length > 0,
     saveDisabled: !owner || Boolean(fields.error) || queuedSignature || selectedPageWasRevoked,
-    chooseVariant: (value: string) => {
-      if (value !== variantId && settings.dayPhotos) setSetting("dayPhotos", undefined);
-      fields.set("variantId", value);
-    },
+    chooseVariant: (value: string) => fields.set("variantId", value),
     choosePage,
     createAnotherPage,
     setSetting,

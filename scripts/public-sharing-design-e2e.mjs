@@ -14,6 +14,7 @@ import { parisPublicItinerary } from "../src/features/landing/landing-public-fix
 import { verifyFullScreenMap } from "./lib/public-sharing-fullscreen-map.mjs";
 import { verifyPhotoAnchoringAndFields } from "./lib/public-sharing-photo-anchoring.mjs";
 import { verifyDailyPhotos } from "./lib/public-day-photos.mjs";
+import { verifyTableMap } from "./lib/public-table-map.mjs";
 import { verifyPanelPolish } from "./lib/public-sharing-panel-polish.mjs";
 import { verifyEditorialPolish } from "./lib/public-sharing-editorial-polish.mjs";
 import { verifyUndatedSharing } from "./lib/public-sharing-undated.mjs";
@@ -189,6 +190,7 @@ try {
   if (runs("undated")) await verifyUndatedSharing({ page, app, token, directory });
   if (runs("table-content")) await verifyRentalRefresh({ page, app, token });
   if (runs("table-content")) await verifyPublicTableContent({ page, app, token });
+  if (runs("table-content")) await verifyTableMap({ page, app, token });
   if (runs("polish"))
     await verifyEditorialPolish({
       page,
