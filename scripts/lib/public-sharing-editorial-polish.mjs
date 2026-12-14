@@ -269,11 +269,24 @@ export async function verifyEditorialPolish({ page, app, token, directory, photo
         await page.getByRole("tab", { name: "Overview", exact: false }).click();
       } else {
         const card = overview.locator(".edition-overview-day-card").first();
-        await card.locator(".edition-photo-backdrop img").waitFor();
+        await card.locator(".edition-photo-backdrop .edition-photo-frame img").waitFor();
         const backdrop = await card.evaluate((node) => {
           const article = node.getBoundingClientRect();
-          const img = node.querySelector("img").getBoundingClientRect();
+          const tint = node.querySelector(".edition-photo-tint");
+          const img = tint.getBoundingClientRect();
+          const photo = node.querySelector(".edition-photo-frame img");
+          const bounds = photo.getBoundingClientRect();
           return {
+            sameImage: tint.src === photo.src,
+            position: getComputedStyle(photo).objectPosition,
+            framed:
+              ["top", "left", "right"].every(
+                (edge) => Math.abs(article[edge] - bounds[edge]) <= 2,
+              ) &&
+              Math.abs(
+                bounds.bottom -
+                  node.querySelector(".edition-overview-day-copy").getBoundingClientRect().top,
+              ) <= 1,
             exposed:
               node.querySelector(".edition-overview-day-copy").getBoundingClientRect().top -
               img.top,
@@ -284,6 +297,9 @@ export async function verifyEditorialPolish({ page, app, token, directory, photo
               .backgroundColor,
           };
         });
+        assert.ok(backdrop.sameImage, "Reuse the same resolved image for the paper tint.");
+        assert.ok(backdrop.framed, "The whole photo frame ends above the text mask.");
+        assert.equal(backdrop.position, "50% 50%");
         assert.ok(backdrop.exposed >= 120, "Show the photograph without a text overlay at rest.");
         assert.ok(backdrop.fills, "Ethereal overview photography fills the day card background.");
         assert.ok(

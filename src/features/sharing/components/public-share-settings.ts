@@ -9,6 +9,7 @@ export type ShareSettings = Omit<
 export const defaultShareSettings: ShareSettings = {
   allowLongImageDownload: true,
   allowRouteExplore: true,
+  dayPhotos: undefined,
   defaultView: "overview",
   longImageEndDayNumber: null,
   longImageQrDestination: "current_share_page",
@@ -37,7 +38,10 @@ export const publicViewLabels: Record<PublicView, string> = {
 export function shareSettingsSignature(settings: ShareSettings, variantId: string) {
   return JSON.stringify([
     variantId,
-    ...Object.entries(settings).sort(([left], [right]) => left.localeCompare(right)),
+    ...Object.entries(settings)
+      .filter(([key]) => key !== "dayPhotos")
+      .sort(([left], [right]) => left.localeCompare(right)),
+    Object.entries(settings.dayPhotos ?? {}).sort(([left], [right]) => left.localeCompare(right)),
   ]);
 }
 
@@ -48,6 +52,7 @@ export function settingsFromLink(link?: PublicItineraryLink): ShareSettings {
   return {
     allowLongImageDownload: link.allowLongImageDownload,
     allowRouteExplore: link.allowRouteExplore,
+    dayPhotos: link.dayPhotos,
     defaultView: link.defaultView,
     longImageEndDayNumber: link.longImageEndDayNumber,
     longImageQrDestination: hasExplicitSharePageTarget

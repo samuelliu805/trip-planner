@@ -3,6 +3,7 @@ import type { CompiledPublicTemplateV1 } from "../templates/schema";
 import type { PublicItinerary } from "../types";
 import { T, useI18n } from "@/features/i18n/i18n-provider";
 import { ItineraryEdition } from "../components/editorial/itinerary-edition";
+import { publicLocalityLabels } from "../public-locality-labels";
 import { publicDisplayItinerary } from "../editorial-presentation";
 import { PublicTimeline } from "../components/public-timeline";
 import { PublicTripHeader } from "../components/public-trip-header";
@@ -13,7 +14,7 @@ export function TimelineExportDocument({
   destinationType,
   destinationUrl,
   includeHeader,
-  itinerary,
+  itinerary: source,
   qrDataUrl,
   showIntro,
   template,
@@ -26,7 +27,8 @@ export function TimelineExportDocument({
   showIntro: boolean;
   template: CompiledPublicTemplateV1;
 }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
+  const itinerary = publicLocalityLabels(source, locale);
   return (
     <PublicMediaExportContext.Provider value={true}>
       <main

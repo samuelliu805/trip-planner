@@ -4,6 +4,7 @@ import { T } from "@/features/i18n/i18n-provider";
 import type { PlannerVariant } from "@/features/itinerary/types";
 
 import type { PublicItineraryLink } from "../types";
+import { DayPhotoPicker } from "./day-photo-picker";
 import { PublicShareBasicFields } from "./public-share-basic-fields";
 import { PublicSharePageFields } from "./public-share-page-fields";
 import type { ShareSettings } from "./public-share-settings";
@@ -63,6 +64,14 @@ export function PublicShareSettingsFields({
           settings={settings}
           sharePages={sharePages}
         />
+        {(settings.templateId === "ethereal" || settings.templateId === "journal") && (
+          <DayPhotoPicker
+            key={variantId}
+            variant={variants.find((variant) => variant.id === variantId)}
+            settings={settings}
+            onChange={(photos) => onSettingChange("dayPhotos", photos)}
+          />
+        )}
         <ShareSettingSection title="Trip image">{longImagePanel}</ShareSettingSection>
       </ShareSettingDisclosure>
     </div>

@@ -35,6 +35,10 @@
       "create_share_page_v4(uuid,bigint,uuid,public_itinerary_view,boolean,boolean,boolean,boolean,boolean,boolean,boolean,text,text,text,integer,boolean,text,uuid,integer,integer,boolean)",
       "member_guard"
     ],
+    [
+      "create_share_page_v5(uuid,bigint,uuid,jsonb,public_itinerary_view,boolean,boolean,boolean,boolean,boolean,boolean,boolean,text,text,text,integer,boolean,text,uuid,integer,integer,boolean)",
+      "member_guard"
+    ],
     ["create_trip_v3(text,text,text,text,integer,date,date,uuid)", "claim_bound_create"],
     ["current_research_plan_application_ids(uuid,uuid)", "member_guard"],
     ["delete_itinerary_item_v2(uuid,uuid,uuid,bigint,bigint,uuid)", "member_guard"],
@@ -118,6 +122,10 @@
     ["update_route_variant_v2(uuid,uuid,text,text,bigint,uuid)", "member_guard"],
     [
       "update_share_page_v4(uuid,bigint,uuid,public_itinerary_view,boolean,boolean,boolean,boolean,boolean,boolean,boolean,text,text,text,integer,boolean,text,uuid,integer,integer,boolean)",
+      "member_guard"
+    ],
+    [
+      "update_share_page_v5(uuid,bigint,uuid,jsonb,public_itinerary_view,boolean,boolean,boolean,boolean,boolean,boolean,boolean,text,text,text,integer,boolean,text,uuid,integer,integer,boolean)",
       "member_guard"
     ],
     ["update_trip_status(uuid,text,bigint,uuid)", "member_guard"],

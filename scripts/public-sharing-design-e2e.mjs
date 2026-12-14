@@ -13,6 +13,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { parisPublicItinerary } from "../src/features/landing/landing-public-fixture.ts";
 import { verifyFullScreenMap } from "./lib/public-sharing-fullscreen-map.mjs";
 import { verifyPhotoAnchoringAndFields } from "./lib/public-sharing-photo-anchoring.mjs";
+import { verifyDailyPhotos } from "./lib/public-day-photos.mjs";
 import { verifyPanelPolish } from "./lib/public-sharing-panel-polish.mjs";
 import { verifyEditorialPolish } from "./lib/public-sharing-editorial-polish.mjs";
 import { verifyUndatedSharing } from "./lib/public-sharing-undated.mjs";
@@ -198,7 +199,10 @@ try {
         publicPhotoDelay = value;
       },
     });
-  if (runs("polish")) await verifyPanelPolish({ page, directory });
+  if (runs("polish")) {
+    await verifyPanelPolish({ page, directory });
+    await verifyDailyPhotos({ page, app, token, requests, svg });
+  }
   if (runs("responsive")) {
     for (const template of ["journal", "ethereal"])
       for (const photos of [false, true]) {

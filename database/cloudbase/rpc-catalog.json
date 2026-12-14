@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "publicFunctionCount": 245,
+  "publicFunctionCount": 247,
   "catalog": [
     {
       "schema": "public",
@@ -1212,6 +1212,39 @@
         { "name": "target_variant_id", "type": "uuid" },
         { "name": "expected_variant_version", "type": "bigint" },
         { "name": "target_operation_id", "type": "uuid" },
+        { "name": "requested_default_view", "type": "public_itinerary_view" },
+        { "name": "requested_show_times", "type": "boolean" },
+        { "name": "requested_show_map_routes", "type": "boolean" },
+        { "name": "requested_allow_route_explore", "type": "boolean" },
+        { "name": "requested_show_addresses", "type": "boolean" },
+        { "name": "requested_show_notes", "type": "boolean" },
+        { "name": "requested_show_quick_action_links", "type": "boolean" },
+        { "name": "requested_show_place_photos", "type": "boolean" },
+        { "name": "requested_share_title", "type": "text" },
+        { "name": "requested_share_description", "type": "text" },
+        { "name": "requested_template_id", "type": "text" },
+        { "name": "requested_template_version", "type": "integer" },
+        { "name": "requested_allow_long_image_download", "type": "boolean" },
+        { "name": "requested_long_image_qr_destination", "type": "text" },
+        { "name": "requested_long_image_qr_share_page_id", "type": "uuid" },
+        { "name": "requested_long_image_start_day_number", "type": "integer" },
+        { "name": "requested_long_image_end_day_number", "type": "integer" },
+        { "name": "requested_show_attachments", "type": "boolean" }
+      ],
+      "returns": "jsonb",
+      "securityDefiner": true,
+      "safeSearchPath": true,
+      "category": "external_authenticated",
+      "authorization": "member_guard"
+    },
+    {
+      "schema": "public",
+      "signature": "create_share_page_v5(uuid,bigint,uuid,jsonb,public_itinerary_view,boolean,boolean,boolean,boolean,boolean,boolean,boolean,text,text,text,integer,boolean,text,uuid,integer,integer,boolean)",
+      "arguments": [
+        { "name": "target_variant_id", "type": "uuid" },
+        { "name": "expected_variant_version", "type": "bigint" },
+        { "name": "target_operation_id", "type": "uuid" },
+        { "name": "requested_day_photos", "type": "jsonb" },
         { "name": "requested_default_view", "type": "public_itinerary_view" },
         { "name": "requested_show_times", "type": "boolean" },
         { "name": "requested_show_map_routes", "type": "boolean" },
@@ -3579,6 +3612,39 @@
     },
     {
       "schema": "public",
+      "signature": "update_share_page_v5(uuid,bigint,uuid,jsonb,public_itinerary_view,boolean,boolean,boolean,boolean,boolean,boolean,boolean,text,text,text,integer,boolean,text,uuid,integer,integer,boolean)",
+      "arguments": [
+        { "name": "target_share_page_id", "type": "uuid" },
+        { "name": "expected_version", "type": "bigint" },
+        { "name": "target_operation_id", "type": "uuid" },
+        { "name": "requested_day_photos", "type": "jsonb" },
+        { "name": "requested_default_view", "type": "public_itinerary_view" },
+        { "name": "requested_show_times", "type": "boolean" },
+        { "name": "requested_show_map_routes", "type": "boolean" },
+        { "name": "requested_allow_route_explore", "type": "boolean" },
+        { "name": "requested_show_addresses", "type": "boolean" },
+        { "name": "requested_show_notes", "type": "boolean" },
+        { "name": "requested_show_quick_action_links", "type": "boolean" },
+        { "name": "requested_show_place_photos", "type": "boolean" },
+        { "name": "requested_share_title", "type": "text" },
+        { "name": "requested_share_description", "type": "text" },
+        { "name": "requested_template_id", "type": "text" },
+        { "name": "requested_template_version", "type": "integer" },
+        { "name": "requested_allow_long_image_download", "type": "boolean" },
+        { "name": "requested_long_image_qr_destination", "type": "text" },
+        { "name": "requested_long_image_qr_share_page_id", "type": "uuid" },
+        { "name": "requested_long_image_start_day_number", "type": "integer" },
+        { "name": "requested_long_image_end_day_number", "type": "integer" },
+        { "name": "requested_show_attachments", "type": "boolean" }
+      ],
+      "returns": "jsonb",
+      "securityDefiner": true,
+      "safeSearchPath": true,
+      "category": "external_authenticated",
+      "authorization": "member_guard"
+    },
+    {
+      "schema": "public",
       "signature": "update_trip_plan_v2(uuid,text,date,date,integer,text,text,bigint,bigint,uuid)",
       "arguments": [
         { "name": "target_trip_id", "type": "uuid" },
@@ -3788,6 +3854,7 @@
     "sync_flight_endpoint_stops_trigger()",
     "trip_actor_label()",
     "validate_share_settings(uuid,integer,text,integer,text,uuid,integer,integer)",
-    "variant_trip_id(uuid)"
+    "variant_trip_id(uuid)",
+    "visible_day_photos(uuid,jsonb,boolean,boolean)"
   ]
 }
