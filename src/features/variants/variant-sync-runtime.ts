@@ -5,6 +5,8 @@ import { browserResourceLock } from "../editing/browser-resource-lock";
 import { hasScopeReceipt } from "../editing/dependency-receipts";
 import { isAccountActive, registerAccountQueue } from "../editing/account-runtime";
 import { registerSyncQueue, subscribeSync, tripSyncQueues } from "../editing/sync-registry";
+import { retryTransientRead } from "../../platform/transient-read";
+import { workspaceReadRecovery } from "../itinerary/resume-workspace-reads";
 import { loadPlannerWorkspace } from "../itinerary/actions";
 import { findPlannerRuntime, ownedPlannerRuntime } from "../itinerary/planner-runtime-owner";
 import { plannerQueryKey } from "../itinerary/planner-query";
@@ -67,6 +69,7 @@ export class VariantSyncRuntime {
     subscribeSync(() => {
       void this.queue.pump();
     });
+    const resumeReads = workspaceReadRecovery(this.queue, (op) => this.ack(op));
     registerAccountQueue(scope[1], (enabled) => {
       if (enabled) {
         this.reload();
@@ -74,12 +77,7 @@ export class VariantSyncRuntime {
       }
       this.queue.setEnabled(enabled);
       this.publish();
-      if (enabled)
-        this.queue.operations
-          .filter((op) => op.ack !== undefined)
-          .forEach((op) => {
-            void this.ack(op).catch(() => {});
-          });
+      if (enabled) resumeReads();
     });
   }
   reload() {
@@ -226,7 +224,9 @@ export class VariantSyncRuntime {
     if (!result || !Array.isArray(result.variants))
       throw new Error("The saved Plan response could not be recovered.");
     if (intent.kind === "create") {
-      const workspace = await loadPlannerWorkspace(this.scope[2], result.variantId);
+      const workspace = await retryTransientRead(() =>
+        loadPlannerWorkspace(this.scope[2], result.variantId),
+      );
       if (!isAccountActive(this.scope[1])) return;
       if (!workspace.data)
         throw new Error(workspace.error ?? "The new Plan could not be recovered.");

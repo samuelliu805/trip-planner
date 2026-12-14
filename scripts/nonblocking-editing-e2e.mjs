@@ -1680,6 +1680,57 @@ try {
       assert.match(await page.locator("[data-plan-list]").textContent(), /Plan B/);
     },
   );
+  for (const restore of [false, true])
+    await scenario(
+      `Plan confirmation retries only the workspace read ${restore ? "after refresh" : "after a transient fetch failure"}`,
+      async (page) => {
+        await plansReady(page);
+        let failedReads = 0;
+        const failLoad = async (route) => {
+          const { kind, input } = route.request().postDataJSON();
+          if (
+            kind === "load" &&
+            input.variantId !== workspace.variant.id &&
+            (restore || failedReads === 0)
+          ) {
+            failedReads++;
+            return route.abort("internetdisconnected");
+          }
+          return route.continue();
+        };
+        await page.route("**/mock", failLoad);
+        await page.getByRole("button", { name: "New Plan fixture", exact: true }).click();
+        await page.getByRole("textbox", { name: "Plan name", exact: true }).fill("Confirmed once");
+        await page.getByRole("button", { name: "Create Plan", exact: true }).click();
+        await page.waitForFunction(
+          () =>
+            window.__variants.queue.operations.some((op) => op.ack) ||
+            Object.keys(localStorage).some(
+              (key) => key.includes("variants-outbox") && key.includes("-receipt:"),
+            ),
+        );
+        if (restore) {
+          await page.waitForFunction(() =>
+            window.__variants.queue.operations.some((op) => op.status === "failed" && op.ack),
+          );
+          await page.unroute("**/mock", failLoad);
+          await page.reload();
+          await page.waitForFunction(() => window.__runtime);
+          await plansReady(page);
+        }
+        await plansSynced(page);
+        assert.equal(failedReads, restore ? 3 : 1);
+        const creates = calls.filter(({ kind }) => kind === "create-plan");
+        assert.equal(creates.length, 1);
+        assert.equal(planWorkspaces.size, 2);
+        const id = creates[0].input.operationId;
+        assert.equal(await page.evaluate((id) => window.__variants.hasConfirmed(id), id), true);
+        assert.equal(
+          calls.filter((call) => call.kind === "load" && call.input.variantId === id).length,
+          1,
+        );
+      },
+    );
   await scenario(
     "Plan create lost ACK retries the same ID and mappings without duplicate Plans",
     async (page) => {
@@ -2049,6 +2100,33 @@ try {
       assert.ok(await page.evaluate(() => window.__dayRoute.plan.calculation));
       assert.equal(calls.filter((call) => call.kind === "save-route").length, 1);
       assert.equal(calls.filter((call) => call.kind === "calculate-route").length, 1);
+    },
+    routePlaces,
+  );
+  await scenario(
+    "route confirmation recovers a failed read after refresh without repeating a paid calculation",
+    async (page) => {
+      await routesReady(page);
+      const failLoad = (route) =>
+        route.request().postDataJSON().kind === "load" &&
+        calls.some(({ kind }) => kind === "calculate-route")
+          ? route.abort("internetdisconnected")
+          : route.continue();
+      await page.route("**/mock", failLoad);
+      await page
+        .locator("[data-day-panel]")
+        .getByRole("button", { name: "Compute route", exact: true })
+        .click();
+      await page.waitForFunction(() =>
+        window.__routes.queue.operations.some((op) => op.status === "failed" && op.ack),
+      );
+      await page.unroute("**/mock", failLoad);
+      await page.reload();
+      await page.waitForFunction(() => window.__runtime);
+      await routesReady(page);
+      await routesSynced(page);
+      assert.equal(calls.filter(({ kind }) => kind === "calculate-route").length, 1);
+      assert.equal(calls.filter(({ kind }) => kind === "save-route").length, 1);
     },
     routePlaces,
   );

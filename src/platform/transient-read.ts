@@ -5,7 +5,7 @@ type RetryOptions = Readonly<{
 }>;
 
 const transientReadPattern =
-  /aborted|fetch failed|network(?: request)? failed|socket hang up|econnreset|etimedout|timed?\s*out/i;
+  /aborted|failed to fetch|fetch failed|\bload failed\b|networkerror when attempting to fetch resource|network(?: request)? failed|socket hang up|econnreset|etimedout|timed?\s*out/i;
 
 function errorText(value: unknown): string {
   if (typeof value === "string") return value;
