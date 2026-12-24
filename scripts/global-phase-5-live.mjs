@@ -8,6 +8,7 @@ import { createGuestTripFixture } from "./lib/guest-trip-fixture.mjs";
 import { createGlobalClipboardFixture } from "./lib/global-clipboard-fixture.mjs";
 import { verifyPublicTransportSnapshot } from "./lib/public-transport-snapshot-live.mjs";
 import { boundedRetryFetch } from "./lib/bounded-fetch-retry.mjs";
+import { isMcpPreviewCandidate, verifyMcpPreview } from "./lib/mcp-preview-e2e.mjs";
 import { runGlobalBrowserSmoke } from "./lib/phase-5-global-browser-smoke.mjs";
 import { signInWithAdminMagicLink } from "./lib/supabase-test-auth.mjs";
 import { verifyRouteVariantLimit } from "./lib/route-variant-limit-live.mjs";
@@ -803,6 +804,23 @@ async function run() {
           endpoints.find((item) => item.flightEndpoint.role === "arrival").sortOrder,
         "Published flight arrival must follow departure in manual order.",
       );
+      const sha = process.env.PHASE5_CANDIDATE_SHA;
+      if (await isMcpPreviewCandidate(sha)) {
+        const tripId = await createTrip(userA.client, runLabel + "-mcp");
+        tripIds.push(tripId);
+        await verifyMcpPreview({
+          sha,
+          tripId,
+          userId: userA.id,
+          cookies: await createBrowserAuthCookies({
+            admin,
+            email: userA.email,
+            expectedUserId: userA.id,
+            publishableKey,
+            url,
+          }),
+        });
+      }
       ok(await userA.client.auth.signOut(), "flight share owner logout");
     }
     const expired = await anonymous.auth.setSession({

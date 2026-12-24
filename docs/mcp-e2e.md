@@ -6,6 +6,14 @@
 
 执行 `npm run test:mcp` 验证两区域数据库迁移、并发刷新、撤销、网页 RPC、SDK 读写与隔离。线上按 [机票验收步骤](mcp-flight-ideas.md) 在独立测试行程完成预演、提交、回读、网页改动、过期与撤销。真实用户行程仅做授权只读核对。不要将 SDK 结果记入 Desktop 或 ChatGPT 通过栏。候选提交和部署证据见对应 PR。
 
+### 专用 Preview 与客户端回归
+
+Global live 在 `https://mcp-preview.therewego.world/api/health` 的发布标识与候选 SHA 完全相同时执行 `scripts/lib/mcp-preview-e2e.mjs`。发布前先将专用域名指向该候选的 Vercel Preview。只有日志出现 `MCP Preview passed` 才能将这项记为通过。其他分支的普通区域测试不代表 MCP 公网验收。
+
+此测试复用临时用户的登录会话，只勾选新建的测试行程。官方 SDK 从 HTTP 401 开始发现和注册，Chromium 在没有 JavaScript 的情况下提交授权，验证原生表单也能发送正确的 Origin。授权页使用 strict-origin，Referer 不含请求路径或参数。测试依次验证 S256、重新连接、资源列表、机票预演、提交、保持打开的网页自动刷新、网页编辑回读、旧版本冲突、正式行程不变及撤销。临时行程和身份由区域套件清理并审计。撤销后保留服务端的撤销与幂等记录，按站点的保留策略管理。
+
+在没有登录态的独立 Codex CLI 配置复测，修复前 `connected / notLoggedIn` 能看到 14 个工具，三个工具调用都只返回连接提示。修复后的 Preview 在初始化时返回 401，CLI 显示 `authenticationRequired / notLoggedIn` 且没有工具。该结果不能替代已登录的 Desktop 或 ChatGPT 远程连接器验收。
+
 ## 2026-11-18 统一入口验收
 
 已实现统一入口、CN 独立登录绑定、默认区域、区域 API 和撤销检查。双 PostgreSQL 数据库、真实 HTTP 区域适配器及 MCP SDK 测试已通过，包含同邮箱隔离、A/B、只读/指定 Trip、并发重试、预览提交、分页、故障和撤销。它们不能代替托管区域 live E2E 或真实 AI 客户端。当前候选的精确 SHA、受保护 Global/CN live、部署、清理及 residue 结果，以及真实客户端逐项证据，统一更新在 [PR #142](https://github.com/samuelliu805/trip-planner/pull/142)。未记录实际证据的步骤继续视为未验收。
