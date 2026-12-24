@@ -69,7 +69,14 @@ export function ResearchItemForm({
       item ? `item:${item.id}` : `new:${category}:${context?.dayId ?? ""}:${context?.itemId ?? ""}`,
     ),
     { fields: {} as Record<string, unknown>, creationId, baseVersion: item?.version ?? 0 },
-    { ignoreDirty: ["creationId", "baseVersion"] },
+    {
+      ignoreDirty: ["creationId", "baseVersion"],
+      validate(stored) {
+        // A pre-version draft cannot be safely rebased onto a newer server row.
+        // Keep its fields recoverable and require the same conflict review as a stale edit.
+        if (item && !Number.isSafeInteger(stored.baseVersion)) stored.baseVersion = 0;
+      },
+    },
   );
   const steps = researchItemFormSteps(category);
   const [stepId, setStepId] = useState<ResearchItemFormStep["id"]>("primary");

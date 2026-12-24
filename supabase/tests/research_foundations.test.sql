@@ -9,7 +9,7 @@ grant insert, update, delete on public.itinerary_items, public.day_route_plans,
 
 create extension if not exists pgtap with schema extensions;
 
-select plan(32);
+select plan(33);
 
 select ok(
   (select relrowsecurity from pg_class where oid = 'public.research_items'::regclass),
@@ -308,9 +308,21 @@ select is(
   (
     select count(*)::integer from pg_constraint
     where conrelid = 'public.research_items'::regclass and contype = 'f'
+      and conname <> 'flight_variant_trip'
   ),
   6,
   'ResearchItems have Trip, Day, itinerary item, and three provider-neutral Place foreign keys'
+);
+select ok(
+  exists (
+    select 1 from pg_constraint
+    where conrelid = 'public.research_items'::regclass and contype = 'f'
+      and conname = 'flight_variant_trip' and convalidated
+      and confrelid = 'public.route_variants'::regclass
+      and pg_get_constraintdef(oid) like
+        'FOREIGN KEY (flight_variant_id, trip_id) REFERENCES %route_variants(id, trip_id) ON DELETE SET NULL (flight_variant_id)'
+  ),
+  'Flight ideas reference a variant in their own trip and retain their trip when a plan is removed'
 );
 select ok(
   exists (
