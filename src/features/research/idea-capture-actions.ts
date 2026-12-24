@@ -14,6 +14,7 @@ const captureSchema = z
   .object({
     tripId: z.uuid(),
     operationId: z.uuid(),
+    flightVariantId: z.uuid().optional(),
     kind: z.enum(["flight", "stay", "car", "train", "activity"]),
     title: z.string().trim().max(300).nullable(),
     sourceUrl: z.url().max(2048).nullable(),
@@ -124,6 +125,7 @@ export async function resolveIdeaCapture(
             : `${originText} → ${destinationText}`
           : locationText),
       totalPriceAmount: priceAmount,
+      flightVariantId: parsed.data.flightVariantId,
       tripId: parsed.data.tripId,
     },
   };

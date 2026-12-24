@@ -1,3 +1,4 @@
+import { flightSchemas } from "./flight-schemas";
 import { z } from "zod";
 import { ideaLocationSchema, itemLocationSchema } from "./place-schemas";
 import { resourceId, pageCursor } from "./regional-handles";
@@ -90,6 +91,7 @@ const change = z
   .strict();
 
 const regionalToolSchemas = {
+  ...flightSchemas,
   account_get: z.object({}).strict(),
   place_search: z
     .object({

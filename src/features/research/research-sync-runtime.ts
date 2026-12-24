@@ -144,6 +144,8 @@ export class ResearchSyncRuntime {
       .map((op) => op.id);
     if (intent.kind === "update" || intent.kind === "delete" || intent.kind === "merge") {
       if (!current) throw new Error("This Idea is unavailable. Your draft is kept.");
+      if (current.archived || current.version !== intent.input.expectedVersion)
+        throw new SyncFailure("This Idea changed elsewhere. Your draft is kept.", "conflict");
       if (dependencies.length) {
         intent.before = fields(current);
         intent.input.expectedVersion = current.version;
@@ -183,6 +185,7 @@ export class ResearchSyncRuntime {
                 tripId: this.tripId,
                 operationId: id,
                 category: intent.input.kind === "car" ? ("rental" as const) : intent.input.kind,
+                flightVariantId: intent.input.flightVariantId,
                 title: intent.input.title,
                 sourceUrl: intent.input.sourceUrl,
                 note: intent.input.shareText,
@@ -196,6 +199,9 @@ export class ResearchSyncRuntime {
         return [
           {
             ...optimistic,
+            flight_variant_id: existing?.flight_variant_id ?? input.flightVariantId,
+            flight_details: existing?.flight_details,
+            archived: existing?.archived,
             version: (existing?.version ?? 0) + 1,
             attachments: existing?.attachments ?? [],
           },
@@ -251,7 +257,7 @@ export class ResearchSyncRuntime {
       intent.before
     ) {
       const current = this.confirmed.find((item) => item.id === entityId(intent));
-      if (!current || fields(current) !== intent.before)
+      if (!current || current.archived || fields(current) !== intent.before)
         throw new SyncFailure("This Idea changed elsewhere. Your draft is kept.", "conflict");
       intent.input.expectedVersion = current.version;
     }

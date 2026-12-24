@@ -14,9 +14,9 @@ export async function GET(request: Request) {
     if (migration) return migration;
     const config = aiConfig();
     await rateLimit(privilegedAiRpc(), request, config.rateLimit, "authorize");
-    const { parameters, oauth } = await validateAuthorization(
-      Object.fromEntries(new URL(request.url).searchParams),
-    );
+    const query = new URL(request.url).searchParams;
+    if (new Set(query.keys()).size !== query.size) return oauthErrorResponse(new Error());
+    const { parameters, oauth } = await validateAuthorization(Object.fromEntries(query));
     const nonce = randomBytes(32).toString("base64url");
     await oauth.store("request_save", { hash: credentialHash(nonce), parameters });
     const response = NextResponse.redirect(`${config.origin}/oauth/consent?request_id=${nonce}`, {

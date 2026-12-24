@@ -1,3 +1,4 @@
+import { mcpAccessRecord } from "./mcp-access.ts";
 import assert from "node:assert/strict";
 import { readdir, readFile } from "node:fs/promises";
 import { join, relative } from "node:path";
@@ -2095,4 +2096,19 @@ test("smoke exception failures return a bounded response and safe diagnostic", a
 test("the typed event registry is exhaustive", () => {
   const registry: Record<TelemetryEventName, true> = telemetryEventRegistry;
   assert.deepEqual(Object.keys(registry).sort(), [...telemetryEventNames].sort());
+});
+
+test("MCP access records discard arbitrary values and retain only bounded outcomes", () => {
+  const record = mcpAccessRecord({
+    id: "private",
+    client: "private",
+    method: "private",
+    tool: "private",
+    status: 401,
+    outcome: "refresh_failure",
+    cause: "private",
+  } as unknown as Parameters<typeof mcpAccessRecord>[0]);
+  assert.doesNotMatch(JSON.stringify(record), /private/);
+  assert.equal(record.outcome, "refresh_failure");
+  assert.equal(record.status, 401);
 });

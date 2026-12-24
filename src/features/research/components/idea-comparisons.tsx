@@ -47,7 +47,7 @@ export function IdeaComparisons({
   sort,
   tripId,
 }: {
-  context?: { dayId?: string; itemId?: string };
+  context?: { dayId?: string; itemId?: string; variantId?: string };
   defaultCurrency: string;
   items: ResearchItem[];
   onSaved: (item: ResearchItem) => void;

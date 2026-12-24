@@ -27,7 +27,7 @@ function rpcAs(role = "service_role", actor?: string): Rpc {
   return async (name, args) => {
     assert.match(
       name,
-      /^(ai_[a-z_]+_v1|save_itinerary_item_v3|remove_trip_collaborator|update_trip_status)$/,
+      /^(ai_[a-z_]+_v1|save_research_item_v3|save_itinerary_item_v3|remove_trip_collaborator|update_trip_status)$/,
     );
     const connection = await pool.connect();
     try {
@@ -729,11 +729,12 @@ test("MCP discovery, linking, refresh, revocation and request limits", async () 
   const metadata = `${config.origin}/.well-known/oauth-protected-resource/mcp`;
   for (const name of ["trip_list", "trip_create"]) {
     const unlinked = await call(name, "");
-    assert.equal(unlinked.status, 200);
+    assert.equal(unlinked.status, 401);
     const result = value(await unlinked.json()).result;
     assert.equal(result.isError, true);
-    assert.equal(result.structuredContent, undefined);
+    assert.equal(result.structuredContent.error.code, "INVALID_TOKEN");
     const challenge = result._meta["mcp/www_authenticate"][0];
+    assert.equal(unlinked.headers.get("www-authenticate"), challenge);
     assert.ok(challenge.includes(`resource_metadata="${metadata}"`));
     assert.match(challenge, /error_description="/);
     const scope = name === "trip_list" ? "trips:read" : "trips:write";
@@ -751,6 +752,29 @@ test("MCP discovery, linking, refresh, revocation and request limits", async () 
   const denied = await call("trip_list", invalid);
   assert.equal(denied.status, 401);
   assert.match(denied.headers.get("www-authenticate")!, /resource_metadata/);
+  for (const method of [
+    "initialize",
+    "notifications/initialized",
+    "ping",
+    "tools/list",
+    "resources/list",
+    "resources/templates/list",
+  ]) {
+    for (const bearer of ["", invalid]) {
+      const denied = await handleMcp(
+        request({ jsonrpc: "2.0", id: 1, method }, bearer),
+        rpc,
+        config,
+      );
+      assert.equal(denied.status, 401);
+      assert.match(denied.headers.get("www-authenticate")!, /invalid_token/);
+    }
+    if (method.startsWith("resources/")) {
+      const response = await handleMcp(request({ jsonrpc: "2.0", id: 1, method }), rpc, config);
+      assert.equal(response.status, 200);
+      assert.deepEqual(Object.values(value(await response.json()).result), [[]]);
+    }
+  }
   const initialized = await handleMcp(
     request(
       {
@@ -763,7 +787,7 @@ test("MCP discovery, linking, refresh, revocation and request limits", async () 
           clientInfo: { name: "integration", version: "1" },
         },
       },
-      "",
+      access,
     ),
     rpc,
     config,
@@ -773,7 +797,7 @@ test("MCP discovery, linking, refresh, revocation and request limits", async () 
   assert.equal(init.result.serverInfo.name, "trip-planner");
   assert.equal(init.result.capabilities.sampling, undefined);
   const listed = await handleMcp(
-    request({ jsonrpc: "2.0", id: 2, method: "tools/list" }, invalid),
+    request({ jsonrpc: "2.0", id: 2, method: "tools/list" }, access),
     rpc,
     config,
   );
@@ -782,7 +806,7 @@ test("MCP discovery, linking, refresh, revocation and request limits", async () 
     _meta: { securitySchemes: { type: string; scopes: string[] }[] };
     annotations: { readOnlyHint: boolean; destructiveHint: boolean };
   }>;
-  assert.equal(tools.length, 12);
+  assert.equal(tools.length, 18);
   for (const tool of tools) assert.equal(tool._meta.securitySchemes[0].type, "oauth2");
   assert.deepEqual(tools.find((tool) => tool.name === "trip_list")?._meta.securitySchemes, [
     { type: "oauth2", scopes: ["trips:read"] },
@@ -882,3 +906,309 @@ test("MCP discovery, linking, refresh, revocation and request limits", async () 
 
 registerPlaceIntegrationTests({ pool, rpc, webA, webB, issue, config, originalFetch });
 registerScheduleIntegrationTests({ rpc, issue, config });
+
+test("Simultaneous refresh rotates once and distinguishes expired, revoked and wrong audiences", async () => {
+  const linked = await issue();
+  assert.equal(
+    await oauthModel(rpc, { ...config, resource: config.resource + "/other" }).diagnose(
+      "access",
+      linked.token.accessToken,
+    ),
+    "resource_mismatch",
+  );
+  assert.equal(
+    await oauthModel(rpc, { ...config, issuer: "https://other.example" }).diagnose(
+      "access",
+      linked.token.accessToken,
+    ),
+    "issuer_mismatch",
+  );
+  await pool.query(
+    "UPDATE app_private.ai_credentials SET expires_at=now()-interval '1 second' WHERE hash=$1",
+    [linked.authorization.hash],
+  );
+  assert.equal(await oauth.diagnose("access", linked.token.accessToken), "expired_token");
+  const renew = () =>
+    exchange({
+      grant_type: "refresh_token",
+      client_id: clientId,
+      refresh_token: linked.token.refreshToken!,
+    });
+  const attempts = await Promise.allSettled([renew(), renew(), renew()]);
+  const successful = attempts.filter((v) => v.status === "fulfilled");
+  assert.equal(successful.length, 1);
+  assert.equal(await oauth.diagnose("refresh", linked.token.refreshToken!), "rotated_token");
+  const next = successful[0].value;
+  const grant = value(await oauth.model.getAccessToken(next.accessToken));
+  assert.equal(grant.user.id, A);
+  await webA("ai_connections_v1", { action: "revoke", connection_id: grant.user.connection_id });
+  assert.equal(await oauth.diagnose("access", next.accessToken), "revoked_token");
+  assert.equal(await oauth.diagnose("refresh", next.refreshToken!), "revoked_token");
+  const reconnected = await issue();
+  assert.equal((await invoke("account_get", {}, reconnected.authorization)).user_id, A);
+});
+
+test("Flight comparison: web RPC, partial edits, dry runs, stale drafts, grants and variant isolation", async () => {
+  const key = () => ({ idempotency_key: randomUUID() });
+  const createTrip = async () => {
+    const trip = await invoke("trip_create", {
+      title: "Flight comparison",
+      timezone: "Asia/Tokyo",
+      ...key(),
+    });
+    const { variants } = await invoke("trip_get", { trip_id: trip.trip.id });
+    return { trip_id: trip.trip.id, variant_id: variants[0].id };
+  };
+  const scope = await createTrip(),
+    other = await createTrip();
+  const call = (op: string, args: Record<string, unknown> = {}, grant = authorized) =>
+    invoke("trip_flight_idea_" + op, { ...scope, ...args }, grant);
+  const segment = {
+    departureDate: "2027-02-20",
+    arrivalDate: "2027-02-21",
+    origin: "HND",
+    destination: "CTS",
+    departureTime: "23:50",
+    arrivalTime: "01:20",
+    carrier: "ANA",
+    serviceNumber: "NH073",
+    operatingCarrier: "ANA",
+    operatingNumber: "NH73",
+    codeshares: ["UA001"],
+    departureTerminal: "T1",
+    originPlace: { provider: "custom", displayName: "Haneda", latitude: 35.55, longitude: 139.78 },
+  };
+  const fields = {
+    title: "Two passengers",
+    journey_type: "one_way",
+    segments: [segment],
+    total_price_amount: 810.15,
+    currency: "USD",
+    adult_count: 2,
+    links: [{ label: "Source", url: "https://example.org/fare" }],
+    flight_details: {
+      fare_product: "Flex",
+      checked_baggage: "23kg",
+      availability: "available",
+      checked_at: "2026-12-23T00:00:00Z",
+    },
+  };
+  const args = { fields, ...key() };
+  const [initial, replay] = await Promise.all([call("create", args), call("create", args)]);
+  assert.deepEqual(initial, replay);
+  const { idea_id } = initial;
+  const read = () => call("get", { idea_id });
+  assert.equal((await read()).total_price_amount, 810.15);
+  assert.equal((await call("list")).items.length, 1);
+  await assert.rejects(
+    call("create", { ...args, fields: { title: "different" } }),
+    /IDEMPOTENCY_MISMATCH/,
+  );
+  const alt = {
+    ...fields,
+    segments: [
+      { ...segment, serviceNumber: "NH73", journeyIndex: 0 },
+      {
+        ...segment,
+        origin: "CTS",
+        destination: "HND",
+        journeyIndex: 1,
+        departureDate: "2027-02-27",
+        arrivalDate: "2027-02-27",
+      },
+    ],
+  };
+  const changes = [
+    { op: "update", idea_id, expected_revision: "1", patch: { total_price_amount: 822.25 } },
+    { op: "create", fields: { ...alt, journey_type: "round_trip" } },
+    { op: "create", fields: { ...alt, journey_type: "multi_city", adult_count: 1 } },
+    { op: "create", fields: { title: "Missing currency", total_price_amount: 300 } },
+    { op: "archive", idea_id: randomUUID(), expected_revision: "1" },
+  ];
+  const tripRevision = async () => (await invoke("trip_get", { trip_id: scope.trip_id })).revision;
+  const before = await tripRevision();
+  const preview = await call("apply_changes", { changes, dry_run: true, ...key() });
+  assert.deepEqual(
+    preview.results.map((r: any) => r.status),
+    ["updated", "created", "created", "failed", "failed"],
+  );
+  assert.equal(preview.results[0].before.total_price_amount, 810.15);
+  assert.equal(preview.results[0].after.total_price_amount, 822.25);
+  assert.equal((await read()).revision, "1");
+  assert.equal(await tripRevision(), before);
+  const batch = { changes, dry_run: false, ...key() };
+  const committed = await call("apply_changes", batch);
+  assert.deepEqual(await call("apply_changes", batch), committed);
+  assert.equal((await read()).revision, "2");
+  const otherId = committed.results[1].idea_id;
+  assert.equal((await call("list", { idea_ids: [idea_id, otherId] })).items.length, 2);
+  const update = (revision: string, patch: unknown) =>
+    call("update", { idea_id, expected_revision: revision, patch, ...key() });
+  const change = await update("2", { note: "Only note" });
+  assert.equal(change.after.note, "Only note");
+  assert.equal(change.after.total_price_amount, 822.25);
+  for (const field of ["links", "segments", "flight_details", "adult_count", "attachments"])
+    assert.deepEqual(change.after[field], initial.after[field]);
+  const lastRevision = await tripRevision();
+  assert.equal((await update("3", { start_time: "23:50" })).status, "unchanged");
+  assert.equal((await update("3", { note: "Only note" })).status, "unchanged");
+  assert.equal(await tripRevision(), lastRevision);
+  await assert.rejects(update("2", { note: "Outdated" }), /REVISION_CONFLICT/);
+  const partial = await update("3", {
+    segment_patches: [{ index: 0, fields: { departureTime: "22:01" } }],
+    flight_details: { availability: "sold_out" },
+  });
+  assert.equal(partial.after.segments[0].departureTime, "22:01");
+  assert.equal(partial.after.segments[0].originPlace.displayName, "Haneda");
+  assert.equal(partial.after.flight_details.fare_product, "Flex");
+  const webSave = (expected_version: number) =>
+    webA("save_research_item_v3", {
+      target_trip_id: scope.trip_id,
+      target_research_item_id: idea_id,
+      expected_version,
+      requested_item: {
+        category: "flight",
+        title: "From web",
+        note: "Web edit",
+        segments: partial.after.segments,
+        links: partial.after.links,
+        totalPriceAmount: 900,
+        currency: "USD",
+      },
+      target_operation_id: randomUUID(),
+      requested_draft_session_id: null,
+    });
+  assert.equal((await webSave(3)).error?.code, "40001");
+  assert.equal((await webSave(4)).error, null);
+  assert.equal((await read()).title, "From web");
+  assert.equal((await read()).flight_details.availability, "sold_out");
+  const conflicts = await call("apply_changes", {
+    changes: [
+      changes[0],
+      { op: "update", idea_id: otherId, expected_revision: "1", patch: { adult_count: 2 } },
+    ],
+    dry_run: false,
+    ...key(),
+  });
+  assert.deepEqual(
+    conflicts.results.map((r: any) => r.status),
+    ["conflict", "unchanged"],
+  );
+  const archive = await call("archive", { idea_id, expected_revision: "5", ...key() });
+  assert.equal(archive.after.archived, true);
+  assert.equal((await call("list")).items.length, 2);
+  assert.equal((await call("list", { include_archived: true })).items.length, 3);
+  await assert.rejects(update("6", { note: "no accidental restore" }), /IDEA_ARCHIVED/);
+  assert.equal((await update("6", { archived: false })).status, "restored");
+  assert.equal(
+    (await invoke("trip_get", { trip_id: scope.trip_id, section: "items" })).items.length,
+    0,
+  );
+  await assert.rejects(call("get", { ...other, idea_id }), /RESOURCE_FORBIDDEN/);
+  await assert.rejects(
+    call("get", { variant_id: other.variant_id, idea_id }),
+    /RESOURCE_FORBIDDEN/,
+  );
+  const second = (
+    await pool.query(
+      "INSERT INTO public.route_variants(trip_id,name) VALUES($1,'Alternate') RETURNING id",
+      [scope.trip_id],
+    )
+  ).rows[0].id;
+  assert.equal((await call("list", { variant_id: second })).items.length, 0);
+  await assert.rejects(
+    call("update", {
+      variant_id: second,
+      idea_id,
+      expected_revision: "7",
+      patch: { note: "wrong plan" },
+      ...key(),
+    }),
+    /RESOURCE_FORBIDDEN/,
+  );
+  const readonly = await issue(A, ["trips:read"], [scope.trip_id], false);
+  assert.equal((await call("get", { idea_id }, readonly.authorization)).revision, "7");
+  await assert.rejects(call("list", other, readonly.authorization), /RESOURCE_FORBIDDEN/);
+  await assert.rejects(call("create", args, readonly.authorization), /INSUFFICIENT_SCOPE/);
+  const outsider = await issue(B);
+  await assert.rejects(call("get", { idea_id }, outsider.authorization), /RESOURCE_FORBIDDEN/);
+  await pool.query(
+    "INSERT INTO public.trip_members(trip_id,user_id,role) VALUES($1,$2,'collaborator')",
+    [scope.trip_id, B],
+  );
+  const collab = await issue(B, scopes, [scope.trip_id], false);
+  const edited = await call(
+    "update",
+    { idea_id, expected_revision: "7", patch: { note: "Shared" }, ...key() },
+    collab.authorization,
+  );
+  assert.equal(edited.after.note, "Shared");
+  const assetId = randomUUID();
+  await pool.query(
+    "INSERT INTO public.assets(id,owner_id,object_key,media_kind,mime_type,byte_size,sha256,status,finalized_at) VALUES($1,$2,$3,'pdf','application/pdf',1024,repeat('a',64),'ready',now())",
+    [assetId, A, A + "/" + assetId + "/original"],
+  );
+  await pool.query(
+    "INSERT INTO public.asset_links(asset_id,owner_id,trip_id,research_item_id,display_filename) VALUES($1,$2,$3,$4,'comparison.pdf')",
+    [assetId, A, scope.trip_id, idea_id],
+  );
+  const attached = await read();
+  assert.equal(attached.attachments[0].filename, "comparison.pdf");
+  assert.equal(attached.attachments[0].object_key, undefined);
+  const repriced = await update(attached.revision, { total_price_amount: 905 });
+  assert.deepEqual(repriced.after.attachments, attached.attachments);
+  const legacy = randomUUID();
+  assert.equal(
+    (
+      await webA("save_research_item_v3", {
+        target_trip_id: other.trip_id,
+        target_research_item_id: legacy,
+        expected_version: null,
+        requested_item: {
+          title: "Legacy",
+          category: "flight",
+          segments: [{ ...segment, extraField: "keep" }],
+        },
+        target_operation_id: randomUUID(),
+        requested_draft_session_id: null,
+      })
+    ).error,
+    null,
+  );
+  const legacyEdit = await call("update", {
+    ...other,
+    idea_id: legacy,
+    expected_revision: "1",
+    patch: { note: "Read back" },
+    ...key(),
+  });
+  assert.equal(legacyEdit.after.segments[0].extraField, "keep");
+  assert.equal(legacyEdit.after.scope, "trip");
+  await pool.query("INSERT INTO public.route_variants(trip_id,name) VALUES($1,'Second')", [
+    other.trip_id,
+  ]);
+  await assert.rejects(
+    call("archive", { ...other, idea_id: legacy, expected_revision: "2", ...key() }),
+    /SHARED_FLIGHT_IDEA/,
+  );
+  const denied = await handleMcp(
+    new Request(config.resource, {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer " + readonly.token.accessToken,
+        Accept: "application/json, text/event-stream",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        id: 1,
+        jsonrpc: "2.0",
+        method: "tools/call",
+        params: { name: "trip_flight_idea_create", arguments: { ...args, ...scope } },
+      }),
+    }),
+    rpc,
+    config,
+  );
+  assert.equal(denied.status, 403);
+  assert.match(denied.headers.get("www-authenticate")!, /insufficient_scope/);
+});

@@ -52,8 +52,15 @@ export function parseResearchCategory(value?: string): ResearchCategory | undefi
     : undefined;
 }
 
+// Keep all variants and archive tombstones in the shared outbox baseline.
+export function visibleInPlan(item: PlanResearchItem, variantId: string) {
+  return !item.archived && (!item.flight_variant_id || item.flight_variant_id === variantId);
+}
+
 export function matchingPlanResearchItems(items: PlanResearchItem[], context: PlanResearchContext) {
-  const categoryItems = items.filter((item) => item.category === context.category);
+  const categoryItems = items.filter(
+    (item) => item.category === context.category && visibleInPlan(item, context.variantId),
+  );
   const contextual = categoryItems.filter(
     (item) =>
       (context.itemId && item.itinerary_item_id === context.itemId) ||

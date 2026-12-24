@@ -329,6 +329,39 @@ test("one MCP configuration routes two real databases and enforces independent g
     },
   );
   assert.ok(cnTrip, "CN binding and creation are prerequisites for subsequent checks");
+  await t.test(
+    "MCP SDK reads and patches CN flight candidates and rejects mixed references",
+    async () => {
+      const trip_id = cnTrip.trip.id;
+      const variant_id = (await invoke("trip_get", { trip_id })).variants[0].id;
+      const call = async (op: string, args: Record<string, unknown>) => {
+        const response = await client.callTool({
+          name: "trip_flight_idea_" + op,
+          arguments: { trip_id, variant_id, ...args },
+        });
+        assert.equal(response.isError, undefined, JSON.stringify(response.structuredContent));
+        return response.structuredContent as any;
+      };
+      const { idea_id } = await call("create", {
+        idempotency_key: randomUUID(),
+        fields: { title: "Flight", total_price_amount: 50, currency: "USD" },
+      });
+      assert.match(idea_id, /^cn:/);
+      const before = await call("list", { idea_ids: [idea_id] });
+      assert.equal(before.items.length, 1);
+      await call("update", {
+        idea_id,
+        expected_revision: before.items[0].revision,
+        patch: { total_price_amount: 55 },
+        idempotency_key: randomUUID(),
+      });
+      assert.equal((await call("get", { idea_id })).total_price_amount, 55);
+      await assert.rejects(
+        invoke("trip_flight_idea_list", { trip_id, variant_id, idea_ids: [globalTrip.trip.id] }),
+        /CROSS_REGION_OPERATION/,
+      );
+    },
+  );
   await t.test("parallel retries, request mismatch and scoped handles", async () => {
     const input = {
       idempotency_key: randomUUID(),
@@ -438,6 +471,88 @@ test("one MCP configuration routes two real databases and enforces independent g
       (await invoke("trip_get", { trip_id: cnTrip.trip.id, section: "items" })).items[0].title,
       "CN meal",
     );
+  });
+  await t.test("SDK reprices eight Global comparisons by stable ID with CN selected", async () => {
+    const call = async (name: string, args: Record<string, unknown> = {}) => {
+      const response = await client.callTool({ name, arguments: args });
+      assert.equal(response.isError, undefined, JSON.stringify(response.structuredContent));
+      return response.structuredContent as any;
+    };
+    assert.equal((await call("account_get")).default_region, "cn");
+    const trip_id = globalTrip.trip.id;
+    const trip = await call("trip_get", { trip_id });
+    const scope = { trip_id, variant_id: trip.variants[0].id };
+    const read = async () => (await call("trip_flight_idea_list", scope)).items as any[];
+    const batch = (changes: unknown[], dry_run: boolean, idempotency_key = randomUUID()) =>
+      call("trip_flight_idea_apply_changes", { ...scope, changes, dry_run, idempotency_key });
+    const leg = (
+      origin: string,
+      destination: string,
+      serviceNumber: string,
+      day = 20,
+      journeyIndex = 0,
+    ) => ({
+      origin,
+      destination,
+      serviceNumber,
+      departureDate: "2027-02-" + day,
+      journeyIndex,
+    });
+    const options = [
+      [leg("HND", "CTS", "NH073")],
+      [leg("HND", "CTS", "BC723")],
+      [leg("HND", "CTS", "JL523")],
+      [leg("SHA", "HND", "MU537"), leg("HND", "SHA", "MU538", 27, 1)],
+      [leg("PVG", "HND", "NH972"), leg("HND", "PVG", "NH971", 27, 1)],
+      [leg("CTS", "SDJ", "HD106", 25)],
+      [leg("PVG", "CTS", "MU279")],
+      [leg("SDJ", "ICN", "KE2196", 27), leg("ICN", "PVG", "KE891", 27)],
+    ];
+    const inserts = options.map((segments, index) => ({
+      op: "create",
+      fields: {
+        segments,
+        title: segments[0].serviceNumber,
+        currency: "JPY",
+        total_price_amount: 10000 + index,
+        adult_count: index < 3 ? 2 : 1,
+        journey_type: segments.some((s) => s.journeyIndex === 1) ? "round_trip" : "one_way",
+      },
+    }));
+    const receipt = await batch(inserts, false);
+    assert.deepEqual(
+      receipt.results.map((r: any) => r.status),
+      Array(8).fill("created"),
+    );
+    const rows = await read();
+    assert.equal(rows.length, 8);
+    for (const [i, row] of receipt.results.entries()) {
+      const stored = rows.find((item) => item.idea_id === row.idea_id);
+      assert.deepEqual(stored.segments, options[i]);
+      assert.equal(stored.adult_count, inserts[i].fields.adult_count);
+    }
+    const updates = rows.slice(0, 3).map(({ idea_id, revision, total_price_amount }, i) => ({
+      op: "update",
+      idea_id,
+      expected_revision: revision,
+      patch: { total_price_amount: total_price_amount + i },
+    }));
+    const preview = await batch(updates, true);
+    assert.deepEqual(
+      preview.results.map((r: any) => r.status),
+      ["unchanged", "updated", "updated"],
+    );
+    assert.deepEqual(await read(), rows);
+    const key = randomUUID();
+    const saved = await batch(updates, false, key);
+    assert.deepEqual(await batch(updates, false, key), saved);
+    const after = await read();
+    assert.deepEqual(after.slice(3), rows.slice(3));
+    assert.deepEqual(
+      after.slice(0, 3),
+      saved.results.map((r: any) => r.after),
+    );
+    assert.deepEqual((await call("trip_get", { trip_id, section: "items" })).items, []);
   });
   await t.test("stable aggregate pages and cursor isolation", async () => {
     const first = await invoke("trip_list", { limit: 1 });

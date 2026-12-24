@@ -8,7 +8,9 @@ export const dynamic = "force-dynamic";
 export const metadata = {
   title: "Connect your AI",
   robots: { index: false, follow: false },
-  referrer: "no-referrer" as const,
+  // Native form posts before hydration must send Origin for the server action.
+  // Keep the consent path and request_id out of Referer, including on redirects.
+  referrer: "strict-origin" as const,
 };
 export default async function ConsentPage({
   searchParams,

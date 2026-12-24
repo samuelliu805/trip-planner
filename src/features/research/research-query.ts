@@ -37,6 +37,8 @@ export function useResearchWorkspace(
     },
     queryKey: researchWorkspaceQueryKey(tripId, variantId),
     refetchOnMount: "always",
+    refetchInterval: 30_000,
+    refetchOnReconnect: "always",
     refetchOnWindowFocus: true,
     staleTime: 15_000,
   });

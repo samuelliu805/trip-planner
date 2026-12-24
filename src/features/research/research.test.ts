@@ -2083,3 +2083,21 @@ test("Ideas evaluate a price expression during submission before blur", () => {
     assert.equal(form.get("totalPriceAmount"), expression);
   }
 });
+
+test("comparison lists hide archived and other-plan flights without losing legacy rows", () => {
+  const rows = [
+    { id: "old" },
+    { id: "other", flight_variant_id: "two" },
+    { id: "gone", archived: true },
+    { id: "local", flight_variant_id: "one" },
+  ].map((item) => ({ ...item, category: "flight" })) as import("./types.ts").ResearchItem[];
+  const shown = matchingPlanResearchItems(rows, {
+    category: "flight",
+    dayId: "day",
+    variantId: "one",
+  });
+  assert.deepEqual(
+    shown.map((row) => row.id),
+    ["old", "local"],
+  );
+});

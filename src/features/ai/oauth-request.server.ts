@@ -28,7 +28,7 @@ export const authorizationSchema = z
 export async function validateAuthorization(input: unknown) {
   const parameters = authorizationSchema.parse(input);
   const config = aiConfig();
-  if (parameters.resource && parameters.resource !== config.resource)
+  if (parameters.resource !== undefined && parameters.resource !== config.resource)
     throw new AiError("INVALID_RESOURCE");
   const scopes = [...new Set(parameters.scope.split(" "))];
   if (!scopes.every((scope) => (availableAiScopes() as readonly string[]).includes(scope)))

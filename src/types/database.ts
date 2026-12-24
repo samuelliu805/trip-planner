@@ -896,6 +896,9 @@ export type Database = {
       };
       research_items: {
         Row: {
+          archived?: boolean;
+          flight_variant_id?: string | null;
+          flight_details?: Json;
           attachments_version?: number;
           adult_count: number | null;
           category: string;

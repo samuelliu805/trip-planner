@@ -35,7 +35,8 @@ const optionalTime = z
 const optionalCount = (minimum: number, maximum: number) =>
   z.number().int().min(minimum).max(maximum).optional().nullable();
 
-export const researchSegmentSchema = z.object({
+// Keep carrier, codeshare and provider extensions when editing an existing segment.
+export const researchSegmentSchema = z.looseObject({
   arrivalDate: z.iso.date().optional().nullable(),
   arrivalTime: optionalTime,
   carrier: optionalText(120),
@@ -60,6 +61,7 @@ export const researchLinkSchema = z.object({
 });
 
 const researchItemFields = {
+  flightVariantId: z.uuid().optional(),
   adultCount: optionalCount(1, 20),
   category: z.enum(researchCategories),
   childCount: optionalCount(0, 20),
@@ -142,7 +144,12 @@ function validateResearchItem(
       path: ["endDate"],
     });
   for (const [index, segment] of (value.segments ?? []).entries()) {
-    if (segment.arrivalDate && segment.arrivalDate < segment.departureDate)
+    if (
+      segment.arrivalDate &&
+      segment.arrivalDate < segment.departureDate &&
+      (value.category !== "flight" ||
+        Date.parse(segment.departureDate) - Date.parse(segment.arrivalDate) > 86400000)
+    )
       context.addIssue({
         code: "custom",
         message: "Arrival must be on or after departure.",

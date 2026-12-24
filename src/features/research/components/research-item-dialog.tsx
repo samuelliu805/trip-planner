@@ -25,7 +25,7 @@ export function ResearchItemDialog({
   tripId,
 }: {
   category: ResearchCategory;
-  context?: { dayId?: string; itemId?: string };
+  context?: { dayId?: string; itemId?: string; variantId?: string };
   defaultCurrency: string;
   item?: ResearchItem;
   localSave?: (

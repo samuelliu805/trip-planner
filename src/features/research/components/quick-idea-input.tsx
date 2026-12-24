@@ -30,10 +30,12 @@ import { QuickIdeaDuplicateNotice } from "./quick-idea-duplicate-notice";
 import { ideaKindLabels, ideaKindSaveLabels, QuickIdeaKindPicker } from "./quick-idea-kind-picker";
 
 export function QuickIdeaInput({
+  variantId,
   items,
   onSaved,
   tripId,
 }: {
+  variantId?: string;
   items: ResearchItem[];
   onSaved: (item: ResearchItem) => void;
   tripId: string;
@@ -167,6 +169,7 @@ export function QuickIdeaInput({
       ? shareText.replace(classification.sourceUrl, "").trim()
       : shareText;
     const captureInput = {
+      flightVariantId: classification.kind === "flight" ? variantId : undefined,
       kind: classification.kind,
       originPlaceSnapshot: originPlace,
       destinationPlaceSnapshot:

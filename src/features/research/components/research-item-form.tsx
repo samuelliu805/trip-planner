@@ -47,7 +47,7 @@ export function ResearchItemForm({
   tripId,
 }: {
   category: ResearchCategory;
-  context?: { dayId?: string; itemId?: string };
+  context?: { dayId?: string; itemId?: string; variantId?: string };
   defaultCurrency: string;
   item?: ResearchItem;
   localSave?: (
@@ -68,8 +68,15 @@ export function ResearchItemForm({
       useDraftScope(tripId, "ideas"),
       item ? `item:${item.id}` : `new:${category}:${context?.dayId ?? ""}:${context?.itemId ?? ""}`,
     ),
-    { fields: {} as Record<string, unknown>, creationId },
-    { ignoreDirty: ["creationId"] },
+    { fields: {} as Record<string, unknown>, creationId, baseVersion: item?.version ?? 0 },
+    {
+      ignoreDirty: ["creationId", "baseVersion"],
+      validate(stored) {
+        // A pre-version draft cannot be safely rebased onto a newer server row.
+        // Keep its fields recoverable and require the same conflict review as a stale edit.
+        if (item && !Number.isSafeInteger(stored.baseVersion)) stored.baseVersion = 0;
+      },
+    },
   );
   const steps = researchItemFormSteps(category);
   const [stepId, setStepId] = useState<ResearchItemFormStep["id"]>("primary");
@@ -78,7 +85,7 @@ export function ResearchItemForm({
   const [canSave, setCanSave] = useState(Boolean(item));
   const [error, setError] = useState<string>();
   const [conflict, setConflict] = useState(false);
-  const [baseVersion, setBaseVersion] = useState(item?.version);
+  const [baseVersion, setBaseVersion] = useState(draft.values.baseVersion);
   const [latestItem, setLatestItem] = useState<ResearchItem>();
   const [exitOpen, setExitOpen] = useState(false);
   const formRef = useRef<HTMLFormElement>(null);
@@ -164,7 +171,18 @@ export function ResearchItemForm({
     setMutationPending(true);
     setError(undefined);
     try {
-      const input = researchItemInputFromForm({ category, context, form, item, tripId });
+      if (latestItem) return;
+      if (item && sync && !localSave && baseVersion !== item.version) {
+        setConflict(true);
+        setError("Someone else changed this idea first. Reload the latest idea.");
+        return;
+      }
+      const input = {
+        ...researchItemInputFromForm({ category, context, form, item, tripId }),
+        ...(category === "flight" &&
+          !item &&
+          context?.variantId && { flightVariantId: context.variantId }),
+      };
       const operationId = item ? newTelemetryOperationId() : draft.values.creationId;
       if (!item && !localSave)
         captureBrowserProductEvent(
@@ -224,6 +242,8 @@ export function ResearchItemForm({
       setBaseVersion(result.data.version);
       if (JSON.stringify(draft.getValues()) === snapshot) onCancel();
     } catch (failure) {
+      if (item && sync && failure instanceof Error && failure.message.includes("changed elsewhere"))
+        setConflict(true);
       setError(failure instanceof Error ? failure.message : String(failure));
     } finally {
       setMutationPending(false);
@@ -234,7 +254,7 @@ export function ResearchItemForm({
     if (!item) return;
     const result = await loadResearchItem(tripId, item.id);
     if (!result.data) return setError(result.error ?? "The latest idea could not be loaded.");
-    setBaseVersion(result.data.version);
+    if (result.data.archived) return setError("This Idea is unavailable. Your draft is kept.");
     setLatestItem(result.data);
     setConflict(false);
     setError(undefined);
@@ -290,7 +310,7 @@ export function ResearchItemForm({
       }}
       pending={pending}
       pendingLabel={attachmentPending ? "Updating attachments…" : "Saving…"}
-      saveDisabled={!canSave && !attachmentOnlySave}
+      saveDisabled={Boolean(latestItem) || (!canSave && !attachmentOnlySave)}
     >
       {conflict ? (
         <button
@@ -303,10 +323,21 @@ export function ResearchItemForm({
       ) : null}
       {latestItem ? (
         <div className="rounded-md border bg-muted/40 p-3 text-sm" role="status">
-          <p>{t("Latest loaded. Your changes are still here and can be saved again.")}</p>
+          <p>
+            {latestItem.title} · {latestItem.total_price_amount} {latestItem.currency}
+          </p>
+          <p className="break-words">{latestItem.note}</p>
+          <Button type="button" onClick={draft.download}>
+            <T message="Download changes" />
+          </Button>
           <button
             className="mt-2 min-h-11 rounded-md border px-3 font-medium"
-            onClick={() => onSaved(latestItem)}
+            onClick={() => {
+              if (draft.discard()) {
+                onSaved(latestItem);
+                onCancel();
+              }
+            }}
             type="button"
           >
             {t("Use latest values")}
