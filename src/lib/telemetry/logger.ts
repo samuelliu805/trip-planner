@@ -1,3 +1,4 @@
+import { mcpAccessRecord } from "./mcp-access.ts";
 import { resolveServerTelemetryConfig, type TelemetryConfig } from "./config.ts";
 import { isNodeTelemetryRuntime, telemetryRelease } from "./context.ts";
 import {
@@ -235,3 +236,13 @@ export function createStructuredLogger(
 }
 
 export const logger = createStructuredLogger();
+
+// Operational access logs stay on the serving host. Never forward them as
+// analytics or include headers, user identifiers, tool inputs or exceptions.
+export function logMcpAccess(input: Parameters<typeof mcpAccessRecord>[0]) {
+  try {
+    console.info(JSON.stringify(mcpAccessRecord(input)));
+  } catch {
+    // stdout failure must not affect token issuance or tool execution.
+  }
+}
