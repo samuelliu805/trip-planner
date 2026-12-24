@@ -45,12 +45,12 @@ BEGIN
   IF expected_version IS NOT NULL THEN
     SELECT * INTO previous FROM public.research_items WHERE id=next_id AND trip_id=target_trip_id FOR UPDATE;
     IF NOT FOUND OR previous.version<>expected_version THEN
-      RAISE EXCEPTION 'APP_CONFLICT' USING errcode='40001',detail='research_item'; END IF;
+      PERFORM app_private.raise_app_conflict('APP_CONFLICT', 'research_item'); END IF;
   END IF;
   IF expected_version IS NOT NULL AND previous.archived AND
      (nullif(current_setting('app.ai_connection',true),'') IS NULL OR
       (requested_item->>'archived')::boolean IS DISTINCT FROM false) THEN
-    RAISE EXCEPTION 'APP_CONFLICT' USING errcode='40001',detail='research_item';
+    PERFORM app_private.raise_app_conflict('APP_CONFLICT', 'research_item');
   END IF;
   IF requested_item ? 'originPlaceSnapshot' AND requested_item->'originPlaceSnapshot'<>'null'::jsonb THEN
     origin_id:=public.upsert_place_snapshot_v3(target_trip_id,requested_item#>>'{originPlaceSnapshot,provider}',
@@ -114,7 +114,7 @@ BEGIN
     location_place_id=excluded.location_place_id,
     flight_details=excluded.flight_details,archived=excluded.archived
   WHERE public.research_items.version=expected_version AND public.research_items.trip_id=target_trip_id RETURNING * INTO next_row;
-  IF next_row.id IS NULL THEN RAISE EXCEPTION 'APP_CONFLICT' USING errcode='40001'; END IF;
+  IF next_row.id IS NULL THEN PERFORM app_private.raise_app_conflict('APP_CONFLICT', NULL); END IF;
   changes:=app_private.safe_jsonb_diff(
     coalesce(to_jsonb(previous),'{}'::jsonb)-ARRAY['updated_at','version'],
     to_jsonb(next_row)-ARRAY['updated_at','version']);
