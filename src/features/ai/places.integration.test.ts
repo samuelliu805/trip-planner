@@ -205,7 +205,7 @@ export function registerPlaceIntegrationTests({
       runner,
     );
     const tools = value(await listed.json()).result.tools;
-    assert.equal(tools.length, 14);
+    assert.equal(tools.length, 20);
     for (const name of ["place_search", "place_resolve"])
       assert.deepEqual(tools.find((tool: any) => tool.name === name).annotations, {
         readOnlyHint: true,

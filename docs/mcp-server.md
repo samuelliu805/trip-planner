@@ -8,7 +8,7 @@
 [区域授权与路由](mcp-regions.md)。公网只推荐 `https://therewego.world/mcp`；
 网站绑定区域后客户端地址保持不变，实际双区域客户端验收结果单独记录。
 
-`/mcp` 是同一 Next.js 后端中的 Streamable HTTP 端点，使用官方 MCP TypeScript SDK，采用无会话的 JSON 响应模式，适合 Vercel 多实例及 CloudBase Run。只发布 tools 能力，不请求 sampling，不调用模型，不配置用户或平台模型 Key。提取攻略、聊天、截图和规划由用户的 AI 完成。无抓取、订票、支付、资源永久删除工具。
+`/mcp` 是同一 Next.js 后端中的 Streamable HTTP 端点，使用官方 MCP TypeScript SDK，采用无会话的 JSON 响应模式，适合 Vercel 多实例及 CloudBase Run。发布 tools 和空的 resources 目录，不请求 sampling，不调用模型，不配置用户或平台模型 Key。提取攻略、聊天、截图和规划由用户的 AI 完成。无抓取、订票、支付、资源永久删除工具。
 
 请求链路：MCP adapter → `invokeTool` 的 Zod 校验 → `ai_invoke_v1` → scope、授权资源、当前数据库协作权限 → 共享业务服务 → 现有 Trip/item RPC → PostgreSQL 事务提交。adapter 不直接改表。浏览器个人收藏页使用同一个服务，通过现有网页登录身份调用 `ai_web_invoke_v1`。现有 Plan、Trip 设置继续使用原业务 RPC；数据和版本机制一致。
 
@@ -19,6 +19,10 @@
 本次按用户确认保留两个入口，不合并数据模型。个人收藏网页支持手动新增名称/区域、编辑名称/区域/备注，以及归档/恢复；通过 MCP 行程工具引用到 Trip。原 Trip 内 Ideas 继续使用原有编辑、比较方案与加入 Plan 流程。个人收藏目前没有接入旧 Ideas 编辑器的手动选入 Trip 流程。
 
 ## OAuth
+
+`/mcp` 采用统一 OAuth。初始化、工具目录、工具调用和资源目录缺失或无效凭据都返回 HTTP 401 和 `WWW-Authenticate`。工具调用还在 JSON-RPC 结果中提供同一 `_meta["mcp/www_authenticate"]`。权限不足返回 403，scope 不足另附 `insufficient_scope`。共享日志只输出分类、随机请求 ID、允许的操作名称和状态，不输出用户数据或凭据。保护资源的 audience 为该环境完整的 /mcp 地址；Preview 和 Production 不可互用。刷新时对连接加锁，同一刷新令牌仅允许一次成功，失败事务保留旧令牌。多进程应共享凭据存储，串行刷新并重新获取最新凭据。
+
+本次升级依次应用 `20261224064000_mcp_token_rotation`、`20261224064100_flight_comparison`、`20261224064200_mcp_flight_ideas`，再部署应用，保留原连接。前置迁移包括以下初始六个迁移以及后续地点、区域与行程升级。
 
 现有网页登录不是第三方授权。新增授权服务使用维护中的 `@node-oauth/oauth2-server`，只开放 Authorization Code（强制 S256 PKCE）和刷新流程，禁用密码、隐式和客户端凭据 grant。
 
@@ -83,7 +87,7 @@ MCP_ALLOW_LOCAL_HTTP=0
 
 ## 工具及一致性
 
-默认 12 个工具（开启地点扩展后增加 `place_search` / `place_resolve`，共 14 个，详见 [地点支持](mcp-places.md)）：`account_get`、`trip_list/get/create/update/archive`、`idea_search/save_many/update/archive`、`itinerary_apply_changes`、`change_undo`。读取工具有 `readOnlyHint=true`；写入有幂等语义。创建/批量收藏为增量写入；更新、归档、批量行程和撤销均标为可能破坏性修改，即使操作可以恢复。annotations 仅是客户端提示，服务端始终授权。
+默认 18 个工具（开启地点扩展后增加 `place_search` / `place_resolve`，共 20 个，详见 [地点支持](mcp-places.md)）：`account_get`、`trip_list/get/create/update/archive`、`idea_search/save_many/update/archive`、`itinerary_apply_changes`、`change_undo` 和 [六个行程机票比价工具](mcp-flight-ideas.md)。读取工具有 `readOnlyHint=true`；写入有幂等语义。创建/批量收藏为增量写入；更新、归档、批量行程和撤销均标为可能破坏性修改，即使操作可以恢复。annotations 仅是客户端提示，服务端始终授权。
 
 可编辑资源返回 revision。Idea revision 为整数的字符串形式；Trip revision 是现有 `version:content_version`，任何相关网页修改都会使旧版本失效。更新必须提交 `expected_revision`；冲突不得覆盖，重新读后重做决定。归档 Trip 复用产品现有 Completed (`status=done`) 状态，恢复设 `trip_update.patch.archived=false`；Idea 同样用 `idea_update.patch.archived=false`。
 

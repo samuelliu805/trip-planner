@@ -26,7 +26,8 @@ export function oauthModel(rpc: Rpc, config: { resource: string; issuer: string 
   async function get(kind: string, token: string) {
     return (await store(`${kind}_get`, {
       hash: credentialHash(token),
-      ...config,
+      resource: config.resource,
+      issuer: config.issuer,
     })) as Stored | null;
   }
   const user = (data: Stored) => ({ id: data.user_key, connection_id: data.connection_id });
@@ -69,7 +70,8 @@ export function oauthModel(rpc: Rpc, config: { resource: string; issuer: string 
         scopes: code.scope,
         trip_ids: authorized.trip_ids,
         all_trips: authorized.all_trips,
-        ...config,
+        resource: config.resource,
+        issuer: config.issuer,
         payload: {
           expiresAt: code.expiresAt.toISOString(),
           redirectUri: code.redirectUri,
@@ -106,7 +108,8 @@ export function oauthModel(rpc: Rpc, config: { resource: string; issuer: string 
     async saveToken(token, current, authorized) {
       if (!token.refreshToken || !token.accessTokenExpiresAt || !token.refreshTokenExpiresAt)
         throw new AiError("INVALID_TOKEN");
-      await store("tokens_save", {
+      const saved = await store(authorized.rotate_hash ? "tokens_rotate" : "tokens_save", {
+        rotate_hash: authorized.rotate_hash,
         connection_id: authorized.connection_id,
         credentials: [
           {
@@ -126,6 +129,7 @@ export function oauthModel(rpc: Rpc, config: { resource: string; issuer: string 
           scope: token.scope,
         },
       });
+      if (saved !== true) throw new OAuth2Server.InvalidGrantError("Refresh token already used");
       return {
         ...token,
         accessToken: String(token.accessToken),
@@ -158,12 +162,23 @@ export function oauthModel(rpc: Rpc, config: { resource: string; issuer: string 
         : false;
     },
     async revokeToken(token) {
-      return (
-        (await store("refresh_consume", { hash: credentialHash(token.refreshToken) })) === true
-      );
+      // The grant passes this exact user object to saveToken. Consume and issue
+      // under the same database lock so a failed save cannot strand the client.
+      token.user.rotate_hash = credentialHash(token.refreshToken);
+      return true;
     },
   };
+  async function diagnose(kind: "access" | "refresh" | "code", token: string) {
+    const reason = await store("diagnose", {
+      kind,
+      hash: credentialHash(token),
+      resource: config.resource,
+      issuer: config.issuer,
+    }).catch(() => null);
+    return typeof reason === "string" ? reason : "invalid_token";
+  }
   return {
+    diagnose,
     model,
     store,
     server: new OAuth2Server({

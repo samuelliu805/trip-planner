@@ -17,6 +17,8 @@ export async function POST(request: Request) {
       throw new AiError("INVALID_REQUEST");
     const body = new URLSearchParams(await boundedBody(request, 16384));
     await oauthModel(rpc, config).store("revoke", {
+      issuer: config.issuer,
+      resource: config.resource,
       hash: credentialHash(body.get("token") ?? ""),
       client_id: body.get("client_id"),
     });

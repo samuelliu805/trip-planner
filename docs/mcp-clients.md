@@ -28,7 +28,7 @@ Desktop 在 MCP 设置中添加远程地址并登录；如果该版本共享 CLI
 
 ### 授权成功但对话没有工具
 
-先重启客户端并新建对话，单独调用 `account_get`，成功后再执行业务任务。本次 Desktop 的 Cloud 会话在重启前未加载工具，重启后已实际完成业务调用；完整结果见验收矩阵。记录实际 Local/Cloud 模式，分别核对 MCP 配置、网络和认证，不能由某次工具未加载就推断整个模式不支持。模型在 shell 中请求 URL 的结果不能代替 MCP 工具调用。
+先核对当前 Local 或 Cloud 会话能否读取该服务器在同一环境的 OAuth 授权，单独调用 `account_get`，成功后再执行业务任务。本次 Desktop 的 Cloud 会话在重启前未加载工具，重启后已实际完成业务调用；完整结果见验收矩阵。记录实际 Local/Cloud 模式，分别核对 MCP 配置、网络和认证，不能由某次工具未加载就推断整个模式不支持。模型在 shell 中请求 URL 的结果不能代替 MCP 工具调用。
 
 当前官方文档中，可选 MCP 的初始工具目录默认只等待 1000 毫秒（顶层 `mcp_optional_startup_grace_ms`）。需要排查启动时，可在**现有该服务器配置块**中临时加入：
 
@@ -41,9 +41,7 @@ startup_timeout_sec = 30
 
 ## ChatGPT 网页 / Desktop
 
-已安装插件时，在新聊天中输入 `@` 并选中 Trip Planner，询问「列出我授权的行程」。首次读取会显示连接入口。点连接后，在浏览器登录 Trip Planner，选中 `trips:read` 和要开放的测试行程，回到原聊天继续。已授权的同一账号、工作区和插件可在新聊天中继续使用。访问令牌有效期为 15 分钟。有效的刷新令牌可轮换；撤销连接后，须由用户重新授权。
-
-自定义插件的发布者可在 [ChatGPT Plugins](https://chatgpt.com/plugins) 添加远程 MCP，填写 `https://therewego.world/mcp`，认证选 **OAuth or no authentication**（混合认证），选择动态客户端注册（DCR）。已配置为仅 OAuth 的私人插件需要更新认证模式并刷新工具。初始化和工具目录可在登录前读取；所有行程、收藏和账户工具仍要求 OAuth。具体按钮以客户端版本和工作区权限为准。[官方设置说明](https://developers.openai.com/api/docs/guides/custom-mcp-server)
+自定义远程 MCP 选择 **OAuth** 和动态客户端注册（DCR）。统一入口的初始化、工具发现、工具调用和资源列表都需要有效 Bearer。公开的两份 OAuth 发现文档仍可匿名读取。旧混合认证的自定义插件应改为 OAuth，刷新工具目录。连接有效时无需重置授权。新旧会话均先试 `account_get`。若客户端仍显示未登录或授权已撤销，再登录当前运行环境中的同名服务器。不要共享令牌。详见 [OpenAI 授权指南](https://developers.openai.com/apps-sdk/build/auth) 和 [MCP 授权规范](https://modelcontextprotocol.io/specification/latest/basic/authorization)。
 
 如果聊天提示找不到 `trip_list`，先打开所选插件的 **Settings → Manage tools**。连接到行程服务的插件会列出 `trip_list` 和 `trip_get`。如果只有 `plan_trip` 和 `export_trip_markdown`，当前选中的是生成和导出行程草稿的应用。请在同一工作区打开用上述 MCP 地址创建的插件，核对工具列表，再在新聊天里用 `@` 选中它。
 

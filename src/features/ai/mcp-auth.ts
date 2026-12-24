@@ -5,6 +5,12 @@ type Scope = (typeof aiScopes)[number];
 
 const scopes: Record<ToolName, Scope[]> = {
   account_get: [],
+  trip_flight_idea_list: ["trips:read"],
+  trip_flight_idea_get: ["trips:read"],
+  trip_flight_idea_create: ["trips:write", "trips:read"],
+  trip_flight_idea_update: ["trips:write", "trips:read"],
+  trip_flight_idea_apply_changes: ["trips:write", "trips:read"],
+  trip_flight_idea_archive: ["trips:write", "trips:read"],
   trip_list: ["trips:read"],
   trip_get: ["trips:read"],
   trip_create: ["trips:write"],
@@ -26,28 +32,40 @@ export function toolSecurity(name: ToolName) {
   return { securitySchemes, _meta: { securitySchemes } };
 }
 
-export function bearerChallenge(origin: string, name?: ToolName) {
+type Denial = "INVALID_TOKEN" | "INSUFFICIENT_SCOPE" | "RESOURCE_FORBIDDEN";
+export function bearerChallenge(origin: string, name?: ToolName, reason: Denial = "INVALID_TOKEN") {
   const permissions = name && scopes[name].join(" ");
+  const scopeError = reason === "INSUFFICIENT_SCOPE";
   return [
     `Bearer resource_metadata="${origin}/.well-known/oauth-protected-resource/mcp"`,
-    'error="invalid_token"',
-    'error_description="Connect Trip Planner to access your account."',
-    ...(permissions ? [`scope="${permissions}"`] : []),
+    ...(reason === "RESOURCE_FORBIDDEN"
+      ? []
+      : [
+          scopeError ? 'error="insufficient_scope"' : 'error="invalid_token"',
+          scopeError
+            ? 'error_description="Grant the required permissions."'
+            : 'error_description="Connect Trip Planner to access your account."',
+          ...(permissions ? [`scope="${permissions}"`] : []),
+        ]),
   ].join(", ");
 }
 
-export function connectionRequired(origin: string, name: ToolName) {
+export function connectionRequired(
+  origin: string,
+  name: ToolName,
+  reason: Denial = "INVALID_TOKEN",
+) {
   return {
     isError: true,
-    content: [{ type: "text" as const, text: "Connect Trip Planner to use this tool." }],
-    _meta: { "mcp/www_authenticate": [bearerChallenge(origin, name)] },
+    content: [
+      {
+        type: "text" as const,
+        text: reason === "INVALID_TOKEN" ? "Connect Trip Planner to use this tool." : reason,
+      },
+    ],
+    structuredContent: { error: { code: reason } },
+    ...(reason !== "RESOURCE_FORBIDDEN" && {
+      _meta: { "mcp/www_authenticate": [bearerChallenge(origin, name, reason)] },
+    }),
   };
-}
-
-const discoveryMethods = new Set(["initialize", "notifications/initialized", "tools/list", "ping"]);
-
-export function canHandleWithoutToken(body: unknown, hasAuthorization: boolean) {
-  if (!body || typeof body !== "object" || !("method" in body)) return false;
-  if (typeof body.method !== "string") return false;
-  return discoveryMethods.has(body.method) || (body.method === "tools/call" && !hasAuthorization);
 }

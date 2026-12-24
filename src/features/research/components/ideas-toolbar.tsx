@@ -19,7 +19,7 @@ export function IdeasToolbar({
   sort,
   tripId,
 }: {
-  context?: { dayId?: string; itemId?: string };
+  context?: { dayId?: string; itemId?: string; variantId?: string };
   defaultCurrency: string;
   itemCount: number;
   onCompare: () => void;

@@ -10,6 +10,7 @@ export const captureInputSchema = z
   .object({
     tripId: z.uuid(),
     operationId: z.uuid(),
+    flightVariantId: z.uuid().optional(),
     kind: z.enum(["flight", "stay", "car", "train", "activity"]),
     title: z.string().trim().max(300).nullable(),
     sourceUrl: z.url().max(2048).nullable(),

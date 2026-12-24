@@ -14,7 +14,11 @@ import { newTelemetryOperationId } from "@/lib/telemetry/product";
 import { captureBrowserProductEvent } from "@/lib/telemetry/product-client";
 import { researchDecisionSlotKey } from "../decision-slot";
 import { isReadyToCompare } from "../readiness";
-import { matchingPlanResearchItems, parseResearchCategoryRouteSegment } from "../urls";
+import {
+  visibleInPlan,
+  matchingPlanResearchItems,
+  parseResearchCategoryRouteSegment,
+} from "../urls";
 import { researchWorkspaceQueryKey, useResearchWorkspace } from "../research-query";
 import { usePublishedTripSettings } from "@/features/trips/use-live-trip";
 import type {
@@ -64,7 +68,11 @@ export function CompareWorkspace({
   );
   const workspaceQuery = useResearchWorkspace(tripId, plan.variantId, initialData);
   const workspace = workspaceQuery.data ?? initialData;
-  const { items, plan: currentPlan } = workspace;
+  const { plan: currentPlan } = workspace;
+  const items = useMemo(
+    () => workspace.items.filter((item) => visibleInPlan(item, currentPlan.variantId)),
+    [workspace.items, currentPlan.variantId],
+  );
   const queryKey = researchWorkspaceQueryKey(tripId, plan.variantId);
   const pathname = usePathname();
   const category = parseResearchCategoryRouteSegment(pathname.split("/").at(-1)) ?? activeCategory;
@@ -129,9 +137,14 @@ export function CompareWorkspace({
               <Localized value="Ideas" />
             </h1>
           </header>
-          <QuickIdeaInput items={items} onSaved={saveItem} tripId={tripId} />
+          <QuickIdeaInput
+            variantId={currentPlan.variantId}
+            items={items}
+            onSaved={saveItem}
+            tripId={tripId}
+          />
           <IdeaComparisons
-            context={context}
+            context={{ ...context, variantId: currentPlan.variantId }}
             defaultCurrency={defaultCurrencyForTrip}
             items={items}
             onSaved={saveItem}

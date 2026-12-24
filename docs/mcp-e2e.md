@@ -1,5 +1,11 @@
 # MCP 验收记录
 
+## 2026-12-24 认证与机票比价回归
+
+修复前，隔离的 Codex CLI 0.159.0-alpha.3 通过 app-server 在无凭据的生产配置下同时报告 `runtimeStatus=connected`、`authStatus=notLoggedIn` 和 14 个工具。直接调用 account_get、trip_list 均收到连接提示。相同公网请求加无效 Bearer 后 tools/call 返回 401，旧 initialize 仍返回 200。该复现证明连接状态和账号授权可以分离。历史客户端未发送 token 的原因需要对应客户端会话证据。
+
+执行 `npm run test:mcp` 验证两区域数据库迁移、并发刷新、撤销、网页 RPC、SDK 读写与隔离。线上按 [机票验收步骤](mcp-flight-ideas.md) 在独立测试行程完成预演、提交、回读、网页改动、过期与撤销。真实用户行程仅做授权只读核对。不要将 SDK 结果记入 Desktop 或 ChatGPT 通过栏。候选提交和部署证据见对应 PR。
+
 ## 2026-11-18 统一入口验收
 
 已实现统一入口、CN 独立登录绑定、默认区域、区域 API 和撤销检查。双 PostgreSQL 数据库、真实 HTTP 区域适配器及 MCP SDK 测试已通过，包含同邮箱隔离、A/B、只读/指定 Trip、并发重试、预览提交、分页、故障和撤销。它们不能代替托管区域 live E2E 或真实 AI 客户端。当前候选的精确 SHA、受保护 Global/CN live、部署、清理及 residue 结果，以及真实客户端逐项证据，统一更新在 [PR #142](https://github.com/samuelliu805/trip-planner/pull/142)。未记录实际证据的步骤继续视为未验收。

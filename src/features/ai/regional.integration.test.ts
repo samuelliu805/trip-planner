@@ -329,6 +329,39 @@ test("one MCP configuration routes two real databases and enforces independent g
     },
   );
   assert.ok(cnTrip, "CN binding and creation are prerequisites for subsequent checks");
+  await t.test(
+    "MCP SDK reads and patches CN flight candidates and rejects mixed references",
+    async () => {
+      const trip_id = cnTrip.trip.id;
+      const variant_id = (await invoke("trip_get", { trip_id })).variants[0].id;
+      const call = async (op: string, args: Record<string, unknown>) => {
+        const response = await client.callTool({
+          name: "trip_flight_idea_" + op,
+          arguments: { trip_id, variant_id, ...args },
+        });
+        assert.equal(response.isError, undefined, JSON.stringify(response.structuredContent));
+        return response.structuredContent as any;
+      };
+      const { idea_id } = await call("create", {
+        idempotency_key: randomUUID(),
+        fields: { title: "Flight", total_price_amount: 50, currency: "USD" },
+      });
+      assert.match(idea_id, /^cn:/);
+      const before = await call("list", { idea_ids: [idea_id] });
+      assert.equal(before.items.length, 1);
+      await call("update", {
+        idea_id,
+        expected_revision: before.items[0].revision,
+        patch: { total_price_amount: 55 },
+        idempotency_key: randomUUID(),
+      });
+      assert.equal((await call("get", { idea_id })).total_price_amount, 55);
+      await assert.rejects(
+        invoke("trip_flight_idea_list", { trip_id, variant_id, idea_ids: [globalTrip.trip.id] }),
+        /CROSS_REGION_OPERATION/,
+      );
+    },
+  );
   await t.test("parallel retries, request mismatch and scoped handles", async () => {
     const input = {
       idempotency_key: randomUUID(),
