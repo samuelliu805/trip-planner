@@ -15,6 +15,8 @@ import { build } from "esbuild";
 import postcss from "postcss";
 import tailwind from "@tailwindcss/postcss";
 import { chromium } from "playwright";
+import { buildRouteConfigSignature } from "../src/features/routes/signatures.ts";
+import { resolveRouteCalculationConfig } from "../src/features/routes/plan-config.ts";
 
 const bundle = await build({
   entryPoints: ["scripts/fixtures/nonblocking/editor-fixture.jsx"],
@@ -728,7 +730,10 @@ const server = createServer(async (request, response) => {
         version: (before.calculation?.version ?? 0) + 1,
         computed_at: new Date().toISOString(),
         calculatedLegs: [],
-        config_signature: "fixture",
+        config_signature: buildRouteConfigSignature(
+          resolveRouteCalculationConfig(currentWorkspace, before).config,
+          "google",
+        ),
         provider_schema_version: "routes-v1",
         total_distance_meters: 100,
         total_duration_seconds: 10,
@@ -1821,6 +1826,29 @@ try {
       assert.match(await page.locator("[data-plan-list]").textContent(), /Successful Plan B/);
     },
     secondPlan,
+  );
+  await scenario(
+    "day route with too few locations opens stop selection without sending an invalid calculation",
+    async (page) => {
+      await routesReady(page);
+      const panel = page.locator("[data-day-panel]");
+      assert.equal(await panel.getByRole("button", { name: "Edit route", exact: true }).count(), 0);
+      await panel.getByRole("button", { name: "Compute route" }).click();
+      await panel.getByRole("button", { name: "Save & calculate" }).waitFor({ timeout: 3000 });
+      assert.equal(
+        await panel.getByRole("button", { name: "Save & calculate" }).isDisabled(),
+        true,
+      );
+      assert.equal(
+        calls.some(({ kind }) => kind === "calculate-route" || kind === "save-route"),
+        false,
+      );
+    },
+    () => {
+      routePlaces();
+      workspace.days[0].items[1].place = null;
+      workspace.days[0].items[1].place_id = null;
+    },
   );
   await scenario(
     "day route acceptance clears only submitted drafts and no longer reports unsynced data",
