@@ -108,6 +108,11 @@ BEGIN
     (SELECT count(*) FROM jsonb_array_elements(cards) item WHERE item->>'type'='transport')<>1 OR
     EXISTS (SELECT FROM jsonb_array_elements(cards) item WHERE item ? 'flightEndpoint')
     THEN RAISE EXCEPTION 'extra or missing public transport card'; END IF;
+  PERFORM public.delete_trip_v3(trip,(SELECT version FROM public.trips WHERE id=trip),
+    (SELECT content_version FROM public.trips WHERE id=trip),gen_random_uuid());
+  IF EXISTS (SELECT FROM public.trips WHERE id=trip)
+    OR EXISTS (SELECT FROM public.day_route_calculations WHERE plan_id=route_id)
+    THEN RAISE EXCEPTION 'deleting a trip with routed stops did not cascade'; END IF;
 END $test$;
 ROLLBACK TO SAVEPOINT transport_stops;
 
