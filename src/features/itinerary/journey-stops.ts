@@ -27,7 +27,8 @@ export function journeyPlace(
 
 export function journeyMode(item: ItineraryItem) {
   const mode = item.type === "transport" ? fields(item.details).mode : item.type;
-  return mode === "flight" || mode === "train" ? mode : null;
+  if (mode === "flight" || mode === "train") return mode;
+  return item.type === "transport" ? "transport" : null;
 }
 
 function projectedStop(
@@ -82,7 +83,7 @@ function projectedStop(
       flightEndpointParentId: parent.id,
       flightEndpointRole: role,
       ...(date && { flightEndpointDate: date }),
-      ...(mode === "train" && { journeyEndpointMode: mode }),
+      ...(mode !== "flight" && { journeyEndpointMode: mode }),
       ...((fields(existing?.details).journeyEndpointManualOrder === true ||
         fields(sibling?.details).journeyEndpointManualOrder === true) && {
         journeyEndpointManualOrder: true,

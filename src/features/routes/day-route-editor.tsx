@@ -203,6 +203,7 @@ export function DayRouteEditor({
           className="mt-3 rounded-md text-xs shadow-none"
           role="alert"
           tone="destructive"
+          key={route.attempt}
           value={route.error}
         >
           {route.error ? <Localized value={route.error} /> : null}

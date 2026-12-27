@@ -172,7 +172,11 @@ export function PlannerMapShell({
           else if (mapMode === "day_route") setDayPanelOpen(true);
           else setComparisonPanelOpen(true);
         }}
-        onRouteUpdate={() => void dayRoute.recalculate()}
+        onRouteUpdate={() => {
+          setDayPanelOpen(true);
+          if (dayRoute.canComputeDefault) void dayRoute.recalculate();
+          else dayRoute.openEdit();
+        }}
         panelDismissed={panelDismissed && !selectedId}
         routeUpdateAvailable={Boolean(dayRoute.status && dayRoute.status !== "current")}
         routeUpdatePending={dayRoute.pending}

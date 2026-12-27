@@ -32,7 +32,7 @@ export function itemEditableSnapshot(item: ItineraryItem) {
 
 // A queued edit may be followed by Undo before the place has a database ID.
 // Provider identity is stable across that acknowledgement.
-export function localItemSnapshot(item: ItineraryItem) {
+function providerItemSnapshot(item: ItineraryItem) {
   const providerId = item.place?.providerPlaceId;
   return itemEditableSnapshot({
     ...item,
@@ -42,7 +42,19 @@ export function localItemSnapshot(item: ItineraryItem) {
   });
 }
 
+// A provider may keep the same place ID when the map pin is corrected.
+export function localItemSnapshot(item: ItineraryItem) {
+  const snapshot = providerItemSnapshot(item);
+  return item.place && Number.isFinite(item.place.latitude) && Number.isFinite(item.place.longitude)
+    ? JSON.stringify([snapshot, item.place.latitude.toFixed(7), item.place.longitude.toFixed(7)])
+    : snapshot;
+}
+
 export function matchesLocalSnapshot(item: ItineraryItem, expected: string) {
-  // Durable operations accepted by older clients still contain a raw place ID.
-  return localItemSnapshot(item) === expected || itemEditableSnapshot(item) === expected;
+  // Older durable operations contain just the provider ID or the raw database ID.
+  return (
+    localItemSnapshot(item) === expected ||
+    providerItemSnapshot(item) === expected ||
+    itemEditableSnapshot(item) === expected
+  );
 }

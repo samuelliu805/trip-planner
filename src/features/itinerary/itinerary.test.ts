@@ -1191,6 +1191,35 @@ test("route calculation uses full cache hits and only recalculates changed legs"
   };
 
   calls = 0;
+  const changedStops = config.stops.map((stop, index) =>
+    index === 0 ? { ...stop, coordinates: wgs84Coordinates(43.06, 141.35) } : stop,
+  );
+  const redrawn = buildDayRouteLines(
+    previous,
+    config.stops.map((stop) => stop.itemId),
+    changedStops.map((stop) => ({ itemId: stop.itemId, ...stop.coordinates })),
+    config.legModes,
+    config,
+  );
+  assert.deepEqual(
+    redrawn.map((line) => line.id),
+    ["route-preview:1:hotel:museum", "route-leg:2:" + first.legs[1].legSignature],
+  );
+  assert.deepEqual(redrawn[0].path[0], { lat: 43.06, lng: 141.35 });
+  for (const candidate of [previous, { ...previous, calculatedLegs: first.legs.slice(1) }]) {
+    const requests: number[] = [];
+    const next = await calculateRouteConfiguration(
+      candidate === previous ? { ...config, stops: changedStops } : config,
+      candidate,
+      routeProviderResolver(async (request) => {
+        requests.push(request.position);
+        return calculatedLeg(request);
+      }),
+    );
+    assert.equal(next.cache, "partial");
+    assert.deepEqual(requests, [1]);
+    assert.equal(next.legs[1].legSignature, first.legs[1].legSignature);
+  }
   let resolverCalls = 0;
   const full = await calculateRouteConfiguration(config, previous, () => {
     resolverCalls += 1;

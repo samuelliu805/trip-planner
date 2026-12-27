@@ -4,7 +4,9 @@ import { translateMessage } from "../i18n/translate.ts";
 import type { ItineraryItem, PlannerDay } from "../itinerary/types.ts";
 import { flightEndpointRole } from "../itinerary/flight-endpoints.ts";
 import type { PlannerMapLine, PlannerMapMarker } from "../maps/planner-map-model.ts";
-import { hasValidCoordinates } from "../../lib/providers/maps/types.ts";
+import { configuredMapsProviderId } from "../../lib/providers/maps/provider.ts";
+import { buildRouteLegSignature } from "./signatures.ts";
+import { hasValidCoordinates, wgs84Coordinates } from "../../lib/providers/maps/types.ts";
 import type { MarkerKind } from "../../lib/providers/maps/contracts.ts";
 import { routeGeometryCoordinates } from "../../lib/providers/routes/geometry.ts";
 
@@ -189,6 +191,7 @@ export function buildDayRouteLines(
   calculatedStopItemIds?: string[],
   displayedStops?: DayRouteLineStop[],
   displayedLegModes?: RouteLegMode[],
+  scope?: { tripId: string; variantId: string; dayId: string },
 ): PlannerMapLine[] {
   if (!displayedStops) {
     if (!calculation) return [];
@@ -209,7 +212,21 @@ export function buildDayRouteLines(
     const cached = displayedMode
       ? calculatedByConnection.get(connectionKey(from.itemId, to.itemId, displayedMode))
       : undefined;
-    if (cached) {
+    // An item keeps its ID when its place changes. Never draw the saved
+    // geometry for a different coordinate pair, even while the edit is queued.
+    if (
+      cached &&
+      (!scope ||
+        cached.legSignature ===
+          buildRouteLegSignature(
+            scope,
+            position,
+            { itemId: from.itemId, coordinates: wgs84Coordinates(from.latitude, from.longitude) },
+            { itemId: to.itemId, coordinates: wgs84Coordinates(to.latitude, to.longitude) },
+            cached.mode,
+            configuredMapsProviderId(),
+          ))
+    ) {
       const line = calculatedRouteLine(cached, position);
       if (line.length) return line;
     }

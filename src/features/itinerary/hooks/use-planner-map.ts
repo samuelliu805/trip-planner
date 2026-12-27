@@ -148,13 +148,13 @@ export function usePlannerMap(
         calculatedStopItemIds,
         routeLineStops,
         dayRoute.displayDraft?.legModes,
+        dayRoute.plan && {
+          dayId: dayRoute.plan.day_id,
+          tripId: dayRoute.plan.trip_id,
+          variantId: dayRoute.plan.variant_id,
+        },
       ),
-    [
-      calculatedStopItemIds,
-      dayRoute.displayDraft?.legModes,
-      dayRoute.plan?.calculation,
-      routeLineStops,
-    ],
+    [calculatedStopItemIds, dayRoute.displayDraft?.legModes, dayRoute.plan, routeLineStops],
   );
   const dayMapLayer =
     dayLayerState && dayLayerState.dayId === dayRoute.activeDay?.id ? dayLayerState.layer : "all";

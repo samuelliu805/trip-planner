@@ -1,9 +1,11 @@
 import { PlannerHistory, HistoryConflict, type Direction } from "./planner-history.ts";
 import { historyIntents } from "./history-intents.ts";
-import { canonicalActivityOrderIds } from "./activity-order.ts";
+import { canonicalActivityOrderIds, placeActivityAtGap } from "./activity-order.ts";
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { isMatrixVisibleItem, endpointMode } from "./flight-endpoints.ts";
+import { eligibleDayRouteItems } from "../routes/day-route-map.ts";
 import { projectSyncIntent } from "./sync-operation.ts";
 import { prepareSyncIntent } from "./prepare-sync-intent.ts";
 import { dayIds, dayEditSnapshot, createLocalCopies } from "./structure-sync.ts";
@@ -70,6 +72,35 @@ for (const full of [true, false]) {
     assert.equal(merged.variant.days_version, current.variant.days_version);
   });
 }
+
+test("a place correction reaches other days using that same place and ignores a late older read", () => {
+  const current = workspace();
+  const place = {
+    id: id(80),
+    provider: "google",
+    providerPlaceId: "hotel",
+    displayName: "Shared",
+    latitude: 43,
+    longitude: 141,
+    coordinateSystem: "wgs84",
+  } as const;
+  current.days[0].items[0].place = place;
+  current.days[0].items[0].place_id = place.id;
+  current.days[1].items = [{ ...item(32, id(11)), place, place_id: place.id }, item(33, id(11))];
+  const incoming = structuredClone(current);
+  incoming.days = incoming.days.slice(0, 1);
+  incoming.variant.content_version++;
+  incoming.days[0].items[0].place!.longitude = 142;
+  const delta = { full: false, operationId: id(89), workspace: incoming };
+  const updated = applyConfirmedDelta(current, delta);
+  assert.equal(updated.days[1].items[0].place?.longitude, 142);
+  assert.equal(updated.days[1].items[1].place, current.days[1].items[1].place);
+  const older = { ...current, days: current.days.slice(0, 1) };
+  assert.equal(
+    applyConfirmedDelta(updated, { ...delta, workspace: older }).days[1].items[0].place?.longitude,
+    142,
+  );
+});
 
 test("Plan metadata cannot certify unseen structure or suppress a later complete ACK", () => {
   const confirmed = workspace();
@@ -548,6 +579,32 @@ test("a saved journey immediately projects editable stops and keeps their identi
       kind: "update",
       input: { ...input, id: parent, expectedVersion: 1, details: nextDetails },
     });
+  for (const mode of ["bus", "ferry", "tram", "shuttle", "cable_car", "other"] as const) {
+    const journey = projectSyncIntent(original, {
+      kind: "create",
+      input: { ...input, details: { ...details, mode, destinationPlace: place("East", 15) } },
+    });
+    assert.equal(endpointMode(row(journey, fromId)), "transport");
+    assert.equal(endpointMode(row(journey, toId)), "transport");
+    assert.equal(journey.days[0].items.filter(isMatrixVisibleItem).length, day.items.length + 1);
+    const routed = eligibleDayRouteItems(journey.days[0]).map((item) => item.id);
+    assert.ok(routed.includes(fromId) && routed.indexOf(toId) > routed.indexOf(fromId));
+    for (const [id, position] of [
+      [fromId, 100],
+      [toId, 0],
+    ] as const) {
+      const order = placeActivityAtGap(journey.days[0].items, id, position);
+      assert.ok(order.indexOf(fromId) < order.indexOf(toId));
+    }
+    const replaced = edit(journey, {
+      ...details,
+      mode,
+      origin: "Harbor",
+      originPlace: place("Harbor", 35),
+    });
+    assert.equal(row(replaced, fromId).place?.longitude, 35);
+    assert.equal(row(replaced, toId).title, "East");
+  }
   const west = place("West station", 20);
   const next = { ...details, mode: "train", origin: west.displayName, originPlace: west };
   const one = edit(created, next);
@@ -835,6 +892,10 @@ test("an undo queued before a provider place receives its server ID rebases only
   };
   const prepared = prepareSyncIntent(operation(intent), saved);
   assert.ok(prepared.kind === "delete" && prepared.input.expectedVersion === 6);
+  row.place.longitude = 143.5;
+  assert.notEqual(localItemSnapshot(row), localItemSnapshot(pending));
+  assert.throws(() => prepareSyncIntent(operation(intent), saved), /changed elsewhere/);
+  row.place.longitude = 143;
   row.place.providerPlaceId = "different";
   assert.throws(() => prepareSyncIntent(operation(intent), saved), /changed elsewhere/);
 });

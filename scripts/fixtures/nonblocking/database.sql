@@ -11,6 +11,106 @@ SET LOCAL ROLE authenticated;
 INSERT INTO nonblocking_state SELECT 'trip',public.create_trip_v3('Nonblocking fixture','UTC','USD','en',2,'2026-10-10','2026-10-11',gen_random_uuid())::text;
 INSERT INTO nonblocking_state SELECT 'variant',id::text FROM public.route_variants WHERE trip_id=(SELECT value::uuid FROM nonblocking_state WHERE name='trip') AND is_primary;
 
+-- New transport endpoint stops participate in owner routing, never as extra public cards.
+SAVEPOINT transport_stops;
+DO $test$
+DECLARE
+  trip uuid:=(SELECT value::uuid FROM nonblocking_state WHERE name='trip');
+  variant uuid:=(SELECT value::uuid FROM nonblocking_state WHERE name='variant');
+  day uuid:=(SELECT id FROM public.trip_days WHERE variant_id=variant AND day_number=1);
+  journey uuid:=gen_random_uuid(); museum uuid:=gen_random_uuid();
+  departure uuid; arrival uuid; token uuid; cards jsonb; route_id uuid;
+  payload jsonb:='{"type":"transport","title":"Coach","scheduleKind":"none","details":{
+    "mode":"bus","origin":"Pier","destination":"Terminal",
+    "originPlace":{"provider":"google","providerPlaceId":"pier","displayName":"Pier","latitude":42,"longitude":140},
+    "destinationPlace":{"provider":"google","providerPlaceId":"terminal","displayName":"Terminal","latitude":43,"longitude":141}
+  }}';
+BEGIN
+  PERFORM public.save_itinerary_item_v3(trip,variant,day,museum,
+    '{"type":"activity","title":"Museum","scheduleKind":"none","details":{},
+      "placeSnapshot":{"provider":"google","providerPlaceId":"museum","displayName":"Museum","latitude":41,"longitude":139,"coordinateSystem":"wgs84"}}', '[]', ARRAY[museum],
+    NULL,(SELECT items_version FROM public.trip_days WHERE id=day),museum,NULL);
+  PERFORM public.save_itinerary_item_v3(trip,variant,day,journey,payload,'[]',ARRAY[museum,journey],
+    NULL,(SELECT items_version FROM public.trip_days WHERE id=day),journey,NULL);
+  SET CONSTRAINTS ALL IMMEDIATE;
+  SET CONSTRAINTS ALL DEFERRED;
+  SELECT id INTO STRICT departure FROM public.itinerary_items WHERE day_id=day
+    AND details->>'flightEndpointParentId'=journey::text AND details->>'flightEndpointRole'='departure';
+  SELECT id INTO STRICT arrival FROM public.itinerary_items WHERE day_id=day
+    AND details->>'flightEndpointParentId'=journey::text AND details->>'flightEndpointRole'='arrival';
+  PERFORM public.reorder_itinerary_items_v2(trip,day,ARRAY[departure,museum,arrival,journey],
+    (SELECT items_version FROM public.trip_days WHERE id=day),gen_random_uuid());
+  SET CONSTRAINTS ALL IMMEDIATE;
+  SET CONSTRAINTS ALL DEFERRED;
+  BEGIN
+    PERFORM public.reorder_itinerary_items_v2(trip,day,ARRAY[arrival,museum,departure,journey],
+      (SELECT items_version FROM public.trip_days WHERE id=day),gen_random_uuid());
+    SET CONSTRAINTS ALL IMMEDIATE;
+    RAISE EXCEPTION 'accepted transport arrival before departure';
+  EXCEPTION WHEN SQLSTATE '22023' THEN
+    IF SQLERRM <> 'FLIGHT_ARRIVAL_MUST_FOLLOW_DEPARTURE' THEN RAISE; END IF;
+  END;
+  route_id:=(public.save_day_route_plan_v2(trip,day,variant,ARRAY[departure,arrival],
+    ARRAY['bus'],0,gen_random_uuid())->>'planId')::uuid;
+  token:=(public.create_share_page_v4(variant,(SELECT version FROM public.route_variants WHERE id=variant),gen_random_uuid())->>'publicToken')::uuid;
+  payload:=jsonb_set(payload,'{details,origin}','"Harbor"');
+  payload:=jsonb_set(payload,'{details,originPlace}',
+    '{"provider":"google","providerPlaceId":"harbor","displayName":"Harbor","latitude":43,"longitude":142}');
+  PERFORM public.save_itinerary_item_v3(trip,variant,day,journey,payload,'[]',
+    ARRAY[departure,museum,arrival,journey],(SELECT version FROM public.itinerary_items WHERE id=journey),
+    (SELECT items_version FROM public.trip_days WHERE id=day),gen_random_uuid(),NULL);
+  SET CONSTRAINTS ALL IMMEDIATE;
+  IF NOT EXISTS (SELECT FROM public.itinerary_items i JOIN public.places p ON p.id=i.place_id
+    JOIN public.day_route_stops s ON s.item_id=i.id
+    WHERE s.plan_id=route_id AND i.id=departure AND i.sort_order=0 AND i.title='Harbor'
+      AND p.provider_place_id='harbor' AND i.details @> '{"journeyEndpointManualOrder":true}')
+    OR NOT EXISTS (SELECT FROM public.itinerary_items WHERE id=arrival AND sort_order=2)
+    THEN RAISE EXCEPTION 'changed stop broke route identity or order'; END IF;
+  IF NOT EXISTS (SELECT FROM public.day_route_calculations WHERE plan_id=route_id AND version=1
+      AND config_signature='stale-place' AND calculated_legs='[]'::jsonb)
+    THEN RAISE EXCEPTION 'first in-flight calculation not invalidated'; END IF;
+  BEGIN
+    PERFORM public.save_day_route_calculation_v2(trip,route_id,'old','[{"position":1}]',80,20,'routes-v1',1,0,gen_random_uuid());
+    RAISE EXCEPTION 'accepted old first calculation after place replacement';
+  EXCEPTION WHEN SQLSTATE '40001' THEN NULL;
+  END;
+  PERFORM public.save_day_route_plan_v2(trip,day,variant,ARRAY[departure,museum,arrival],
+    ARRAY['walk','walk'],1,gen_random_uuid());
+  PERFORM public.save_day_route_calculation_v2(trip,route_id,'before-correction',
+    '[{"position":1},{"position":2}]',100,40,'routes-v1',2,1,gen_random_uuid());
+  -- Two corrections to the same provider ID must advance the version twice.
+  FOR correction IN 1..2 LOOP
+    payload:=jsonb_set(payload,'{details,originPlace,longitude}',to_jsonb(142+correction));
+    PERFORM public.save_itinerary_item_v3(trip,variant,day,journey,payload,'[]',
+      ARRAY[departure,museum,arrival,journey],(SELECT version FROM public.itinerary_items WHERE id=journey),
+      (SELECT items_version FROM public.trip_days WHERE id=day),gen_random_uuid(),NULL);
+    SET CONSTRAINTS ALL IMMEDIATE;
+    IF NOT EXISTS (SELECT FROM public.day_route_calculations WHERE plan_id=route_id
+        AND version=2+correction AND config_signature='stale-place'
+        AND calculated_legs='[{"position":2}]'::jsonb AND total_distance_meters=0
+        AND total_duration_seconds IS NULL)
+      OR NOT EXISTS (SELECT FROM public.itinerary_items i JOIN public.places p ON p.id=i.place_id
+        WHERE i.id=departure AND p.longitude=142+correction)
+      THEN RAISE EXCEPTION 'incorrect coordinate or adjacent segment invalidation %',correction; END IF;
+  END LOOP;
+  BEGIN
+    PERFORM public.save_day_route_calculation_v2(trip,route_id,'late',
+      '[{"position":1},{"position":2}]',90,20,'routes-v1',2,2,gen_random_uuid());
+    RAISE EXCEPTION 'late calculation overwrote newer coordinates';
+  EXCEPTION WHEN SQLSTATE '40001' THEN NULL;
+  END;
+  PERFORM public.save_day_route_calculation_v2(trip,route_id,'newest',
+    '[{"position":1},{"position":2}]',101,41,'routes-v1',2,4,gen_random_uuid());
+  IF NOT EXISTS (SELECT FROM public.day_route_calculations WHERE plan_id=route_id AND version=5
+      AND config_signature='newest') THEN RAISE EXCEPTION 'fresh calculation failed'; END IF;
+  cards:=public.get_public_share_page_v3(token)#>'{days,0,items}';
+  IF jsonb_array_length(cards) IS DISTINCT FROM 2 OR
+    (SELECT count(*) FROM jsonb_array_elements(cards) item WHERE item->>'type'='transport')<>1 OR
+    EXISTS (SELECT FROM jsonb_array_elements(cards) item WHERE item ? 'flightEndpoint')
+    THEN RAISE EXCEPTION 'extra or missing public transport card'; END IF;
+END $test$;
+ROLLBACK TO SAVEPOINT transport_stops;
+
 -- Exercise the actual owner RPCs used by planner history on both providers.
 SAVEPOINT rental_history;
 DO $test$

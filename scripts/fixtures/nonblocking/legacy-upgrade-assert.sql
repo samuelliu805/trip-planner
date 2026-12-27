@@ -1,3 +1,14 @@
+
+DO $test$
+DECLARE journey text:=(SELECT value#>>'{}' FROM app_private.nonblocking_upgrade_evidence WHERE name='coach');
+  token uuid:=(SELECT value#>>'{}' FROM app_private.nonblocking_upgrade_evidence WHERE name='coachToken');
+BEGIN
+  IF (SELECT count(*) FROM public.itinerary_items WHERE details->>'flightEndpointParentId'=journey)<>2
+    THEN RAISE EXCEPTION 'upgrade failed to backfill transport endpoints'; END IF;
+  IF (SELECT value FROM app_private.nonblocking_upgrade_evidence WHERE name='coachCard')
+      IS DISTINCT FROM (public.get_public_share_page_v3(token)#>'{days,0,items}')
+    THEN RAISE EXCEPTION 'upgrade changed transport on a published page'; END IF;
+END $test$;
 SELECT set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000091","role":"authenticated"}',false);
 DO $test$
 DECLARE trip uuid:=(SELECT value#>>'{}' FROM app_private.nonblocking_upgrade_evidence WHERE name='trip');

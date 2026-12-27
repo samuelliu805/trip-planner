@@ -9,7 +9,7 @@ import { plannerQueryKey } from "../itinerary/planner-query";
 import { retryTransientRead } from "../../platform/transient-read";
 import { workspaceReadRecovery } from "../itinerary/resume-workspace-reads";
 import { loadPlannerWorkspace } from "../itinerary/actions";
-import { ownedPlannerRuntime } from "../itinerary/planner-runtime-owner";
+import { findPlannerRuntime, ownedPlannerRuntime } from "../itinerary/planner-runtime-owner";
 import type { PlannerWorkspace } from "../itinerary/types";
 import {
   saveDayRoutePlan,
@@ -63,6 +63,13 @@ export class RouteTaskRuntime {
     registerSyncQueue({ scope, queue: this.queue });
     subscribeSync(() => {
       void this.queue.pump();
+      if (
+        this.queue.operations.some(
+          (op) =>
+            (op.status === "failed" || op.status === "conflict") && this.confirmed.saved[op.id],
+        )
+      )
+        setTimeout(() => this.retireInvalidatedCalculations(), 0);
     });
     const resumeReads = workspaceReadRecovery(this.queue, (op) => this.ack(op));
     registerAccountQueue(scope[1], (enabled) => {
@@ -74,6 +81,35 @@ export class RouteTaskRuntime {
       this.publish();
       if (enabled) resumeReads();
     });
+  }
+  // A location correction can finish while a calculation is in flight.
+  // Only retire the obsolete calculation after the database confirms the
+  // saved configuration and a newer invalidation. Keep every unsaved edit.
+  private retireInvalidatedCalculations() {
+    if (!this.queue.isEnabled || this.queue.storageError) return;
+    const owner = findPlannerRuntime(this.scope);
+    if (!owner) return;
+    for (const op of this.queue.operations) {
+      const saved = this.confirmed.saved[op.id];
+      if (!saved || op.ack || (op.status !== "failed" && op.status !== "conflict")) continue;
+      const latest = owner.project().routePlans.find((plan) => plan.id === saved.id);
+      if (
+        !latest ||
+        latest.version !== saved.version ||
+        latest.calculation?.config_signature !== "stale-place" ||
+        latest.calculation.version <= (saved.calculation?.version ?? 0) ||
+        routePlanSnapshot(latest) !== routePlanSnapshot(saved) ||
+        this.queue.dependentBranch(op.id).length !== 1
+      )
+        continue;
+      try {
+        this.queue.archiveBranch(op.id);
+        owner.publish();
+        this.publish();
+      } catch {
+        // Contested storage retains the recoverable operation for explicit resolution.
+      }
+    }
   }
   private parentComplete(id: string) {
     if (hasScopeReceipt(this.storage, this.scope, id)) return true;

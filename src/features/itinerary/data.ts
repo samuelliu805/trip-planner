@@ -180,16 +180,20 @@ export async function getPlannerWorkspace(
           ? parseCalculatedRouteLegs(calculation.calculated_legs)
           : null;
         const normalizedCalculation: DayRouteCalculation | null =
-          calculation && calculatedLegs
+          // Preserve the CAS version even if an old provider result cannot be
+          // decoded. Treating an existing row as version zero blocks every retry.
+          calculation
             ? {
                 computed_at: calculation.computed_at,
-                config_signature: calculation.config_signature,
+                config_signature: calculatedLegs
+                  ? calculation.config_signature
+                  : "invalid-geometry",
                 plan_id: calculation.plan_id,
                 provider_schema_version: calculation.provider_schema_version,
                 total_distance_meters: calculation.total_distance_meters,
                 total_duration_seconds: calculation.total_duration_seconds,
                 version: calculation.version,
-                calculatedLegs,
+                calculatedLegs: calculatedLegs ?? [],
               }
             : null;
         return {

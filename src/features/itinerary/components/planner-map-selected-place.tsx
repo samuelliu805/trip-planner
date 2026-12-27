@@ -137,7 +137,12 @@ export function PlannerMapSelectedPlace({
     dayValue && { icon: CalendarDays, label: "Date", value: endpointDate ?? dayValue },
     endpointRole && {
       icon: MapPin,
-      label: item && endpointMode(item) === "train" ? "Train" : "Flight",
+      label:
+        item && endpointMode(item) === "transport"
+          ? "Transport"
+          : item && endpointMode(item) === "train"
+            ? "Train"
+            : "Flight",
       value: t(endpointLabel(endpointRole, item && endpointMode(item))),
     },
     time && { icon: Clock3, label: "Time", value: time },

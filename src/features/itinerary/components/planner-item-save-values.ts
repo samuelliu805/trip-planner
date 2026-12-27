@@ -143,7 +143,16 @@ export function plannerItemSaveValues({
     tripId,
     type,
     variantId,
-    placeId: supportsPlace && place ? item?.place_id : null,
+    // The saved UUID belongs to the old provider location. Reusing it would
+    // merge the replacement into the old marker until the server responds.
+    placeId:
+      supportsPlace &&
+      place &&
+      (!providerPlace ||
+        (item?.place?.provider === providerPlace.provider &&
+          item.place.providerPlaceId === providerPlace.providerPlaceId))
+        ? item?.place_id
+        : null,
     placeSnapshot: supportsPlace ? providerPlace : undefined,
   };
 }

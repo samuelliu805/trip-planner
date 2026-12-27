@@ -59,14 +59,16 @@ export const dynamicPlannerZhCN: Record<string, string> = {
   "Download {file}": "下载{file}",
   "Edit {item}": "编辑{item}",
   "End of day": "当天结束",
+  "Transport start": "交通起点",
+  "Transport end": "交通终点",
   "Train departure": "列车出发",
   "Train arrival": "列车到达",
   "Flight departure": "航班出发",
   "Flight arrival": "航班到达",
   departure: "出发",
   arrival: "到达",
-  "Select an untimed Activity, airport or train station, then click a gap. Use Arrow keys to move between gaps and Enter to place.":
-    "选择未设时间的活动、机场或火车站，再点击空隙放置。也可用方向键选择空隙并按回车放置。",
+  "Select an untimed Activity or a transport start or end, then click a gap. Use Arrow keys to move between gaps and Enter to place.":
+    "选择未设时间的活动或交通的起点、终点，再点击空隙放置。也可用方向键选择空隙并按回车放置。",
   " Transport stays in its separate section. Each departure stays before its arrival. Timed activities stay anchored and Hotel stays last. ":
     "交通行程单独显示，每段行程的出发地排在到达地之前。已设时间的活动固定，住宿排在最后。",
   "Enter a city name": "输入城市名称",

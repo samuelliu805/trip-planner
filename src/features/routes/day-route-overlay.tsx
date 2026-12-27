@@ -118,6 +118,7 @@ function DayRouteSummary({
         className="m-3 mt-2 rounded-md text-xs shadow-none"
         role="alert"
         tone="destructive"
+        key={route.attempt}
         value={route.error}
       >
         {route.error ? <Localized value={route.error} /> : null}
@@ -164,13 +165,21 @@ export function DayRouteOverlay({
   return (
     <section className="map-bottom-panel day-route-summary absolute bottom-3 left-3 right-3 z-20 overflow-hidden overscroll-none rounded-xl border bg-background/95 shadow-lg backdrop-blur">
       <SelectedPlaceSlot>{selectedPlace}</SelectedPlaceSlot>
-      <div className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-2 px-3 py-2">
+      <div className="grid grid-cols-[minmax(0,1fr)_auto_auto_auto] items-center gap-2 px-3 py-2">
         <div className="min-w-0">
           <p className="text-sm font-semibold">
             <T message={"Day {day}"} values={{ day: route.activeDay.day_number }} />{" "}
             <T message={" · No day route"} />
           </p>
         </div>
+        <RouteIconButton
+          label="Edit route"
+          onClick={route.openEdit}
+          title="Edit route"
+          variant="secondary"
+        >
+          <Pencil className="size-4" />
+        </RouteIconButton>
         <RouteIconButton
           disabled={route.pending || !route.canComputeDefault}
           label="Compute route"
@@ -199,6 +208,7 @@ export function DayRouteOverlay({
         className="m-3 mt-1 rounded-md text-xs shadow-none"
         role="alert"
         tone="destructive"
+        key={route.attempt}
         value={route.error}
       >
         {route.error ? <Localized value={route.error} /> : null}
