@@ -129,6 +129,26 @@ export function insertedActivityOrderIds(
   return [...legacy, ...visible].map(({ id }) => id);
 }
 
+/** One range for keyboard navigation, pointer targets and the persisted permutation. */
+export function activityGapBounds(remaining: ItineraryItem[], moving: ItineraryItem) {
+  const hotelIndex = remaining.findIndex(({ type }) => type === "hotel");
+  const maximumGap = hotelIndex >= 0 ? hotelIndex : remaining.length;
+  const parentId = flightEndpointParentId(moving);
+  const role = flightEndpointRole(moving);
+  const siblingIndex = parentId
+    ? remaining.findIndex(
+        (item) =>
+          flightEndpointParentId(item) === parentId &&
+          flightEndpointRole(item) === (role === "departure" ? "arrival" : "departure"),
+      )
+    : -1;
+  return {
+    first: siblingIndex >= 0 && role === "arrival" ? siblingIndex + 1 : 0,
+    last:
+      siblingIndex >= 0 && role === "departure" ? Math.min(maximumGap, siblingIndex) : maximumGap,
+  };
+}
+
 export function placeActivityAtGap(
   items: ItineraryItem[],
   movingItemId: string,
@@ -141,24 +161,8 @@ export function placeActivityAtGap(
     return canonicalActivityOrderIds(items);
 
   const remaining = ordered.filter(({ id }) => id !== movingItemId);
-  const hotelIndex = remaining.findIndex(({ type }) => type === "hotel");
-  const maximumGap = hotelIndex >= 0 ? hotelIndex : remaining.length;
-  const insertion = Math.max(0, Math.min(gapIndex, maximumGap));
-  const parentId = flightEndpointParentId(moving);
-  const role = flightEndpointRole(moving);
-  const siblingIndex = parentId
-    ? remaining.findIndex(
-        (item) =>
-          flightEndpointParentId(item) === parentId &&
-          flightEndpointRole(item) === (role === "departure" ? "arrival" : "departure"),
-      )
-    : -1;
-  const safeInsertion =
-    siblingIndex < 0
-      ? insertion
-      : role === "departure"
-        ? Math.min(insertion, siblingIndex)
-        : Math.max(insertion, siblingIndex + 1);
+  const { first, last } = activityGapBounds(remaining, moving);
+  const safeInsertion = Math.max(first, Math.min(gapIndex, last));
   remaining.splice(safeInsertion, 0, moving);
   const reorderedDestinations = [...remaining];
   const visible = orderedDayActivities(items).map((item) =>

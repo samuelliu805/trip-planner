@@ -57,14 +57,14 @@ export function ActivityIdentity({ item }: { item: ItineraryItem }) {
 
 export function ActivityInsertionGap({
   autoFocus,
-  gapCount,
+  bounds,
   index,
   onPlace,
   pending,
   scrollContainer,
 }: {
   autoFocus?: boolean;
-  gapCount: number;
+  bounds: { first: number; last: number };
   index: number;
   onPlace: (index: number) => void;
   pending?: boolean;
@@ -115,11 +115,11 @@ export function ActivityInsertionGap({
               : 0;
           const targetIndex =
             event.key === "Home"
-              ? 0
+              ? bounds.first
               : event.key === "End"
-                ? gapCount - 1
+                ? bounds.last
                 : direction
-                  ? Math.max(0, Math.min(gapCount - 1, index + direction))
+                  ? Math.max(bounds.first, Math.min(bounds.last, index + direction))
                   : null;
           if (targetIndex === null || targetIndex === index) return;
           event.preventDefault();

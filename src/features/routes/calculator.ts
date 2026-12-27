@@ -48,7 +48,24 @@ export async function calculateRouteConfiguration(
   // Resolve before inspecting any cache so unavailable providers always fail closed.
   const provider = resolveProvider();
   const configSignature = buildRouteConfigSignature(config, provider.id);
-  if (previous?.config_signature === configSignature) {
+  if (
+    previous?.config_signature === configSignature &&
+    previous.calculatedLegs.length === config.legModes.length &&
+    previous.calculatedLegs.every(
+      (leg, index) =>
+        leg.position === index + 1 &&
+        leg.mode === config.legModes[index] &&
+        leg.legSignature ===
+          buildRouteLegSignature(
+            config,
+            index + 1,
+            config.stops[index],
+            config.stops[index + 1],
+            config.legModes[index],
+            provider.id,
+          ),
+    )
+  ) {
     return {
       cache: "full",
       configSignature,

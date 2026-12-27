@@ -118,6 +118,7 @@ function DayRouteSummary({
         className="m-3 mt-2 rounded-md text-xs shadow-none"
         role="alert"
         tone="destructive"
+        key={route.attempt}
         value={route.error}
       >
         {route.error ? <Localized value={route.error} /> : null}
@@ -172,9 +173,9 @@ export function DayRouteOverlay({
           </p>
         </div>
         <RouteIconButton
-          disabled={route.pending || !route.canComputeDefault}
+          disabled={route.pending}
           label="Compute route"
-          onClick={() => void route.computeDefault()}
+          onClick={() => (route.canComputeDefault ? void route.computeDefault() : route.openEdit())}
           title="Compute route"
           variant="primary"
           className="w-auto gap-2 px-3"
@@ -199,6 +200,7 @@ export function DayRouteOverlay({
         className="m-3 mt-1 rounded-md text-xs shadow-none"
         role="alert"
         tone="destructive"
+        key={route.attempt}
         value={route.error}
       >
         {route.error ? <Localized value={route.error} /> : null}

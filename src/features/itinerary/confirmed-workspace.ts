@@ -89,13 +89,33 @@ export function applyConfirmedDelta(
   if (delta.full) return mergeConfirmedWorkspace(current, delta.workspace);
   const incoming = delta.workspace;
   const ids = new Set(incoming.days.map(({ id }) => id));
+  // A provider place is shared across days. A correction on one day also
+  // moves its other pins, even though the item response contains only one day.
+  const places = new Map(
+    incoming.variant.content_version < current.variant.content_version
+      ? []
+      : incoming.days.flatMap((day) =>
+          day.items.flatMap(({ place }) => (place ? [[place.id, place] as const] : [])),
+        ),
+  );
   const merged = mergeConfirmedWorkspace(current, {
     ...incoming,
     // A day delta cannot restore/delete structure or unrelated days.
     variant: { ...incoming.variant, days_version: current.variant.days_version },
     days: current.days.map((day) => {
       const updated = incoming.days.find(({ id }) => id === day.id);
-      return updated ? { ...updated, day_number: day.day_number, date: day.date } : day;
+      if (updated) return { ...updated, day_number: day.day_number, date: day.date };
+      if (!places.size) return day;
+      return {
+        ...day,
+        items: day.items.map((item) => {
+          const place = item.place_id && places.get(item.place_id);
+          return place &&
+            (place.latitude !== item.place?.latitude || place.longitude !== item.place?.longitude)
+            ? { ...item, place }
+            : item;
+        }),
+      };
     }),
     routePlans: [
       ...current.routePlans.filter(({ day_id }) => !ids.has(day_id)),

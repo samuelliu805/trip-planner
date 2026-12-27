@@ -43,6 +43,10 @@ const bundle = await build({
       }
       function Fixture() {
         const [arranging,setArranging] = React.useState(false);
+        const oldPlace={provider:'google',providerPlaceId:'previous',displayName:'Original stop',latitude:42,longitude:140};
+        const placeEdit=providerPlaceId=>plannerItemSaveValues({type:'activity', tripId:'trip', variantId:'variant',
+          item:{place_id:'original',place:oldPlace}, state:{title:'Visit', existingDetails:{}, priceAmount:'', links:[], place:{...oldPlace,providerPlaceId}}});
+        if (placeEdit('new').placeId != null || placeEdit('previous').placeId !== 'original') throw new Error('Stale map place identity');
         const [orderPending,setOrderPending] = React.useState(false);
         const [orderCommits,setOrderCommits] = React.useState(0);
         const [orderItems,setOrderItems] = React.useState([
@@ -52,6 +56,8 @@ const bundle = await build({
           {...item('Beijing 04:40','activity',3,35),start_time:'04:40:00',details:{flightEndpointParentId:'flight2',flightEndpointRole:'arrival',flightEndpointDate:'2027-02-15'}},
           item('First walk','activity',4,35),
           item('Second walk','activity',5,35),
+          {...item('Harbor','activity',6,35),details:{journeyEndpointMode:'transport',flightEndpointParentId:'ferry',flightEndpointRole:'departure'}},
+          {...item('Island','activity',7,35),details:{journeyEndpointMode:'transport',flightEndpointParentId:'ferry',flightEndpointRole:'arrival'}},
           {...item('Passport note','note',6,35),notes:'Keep your passport handy'}
         ]);
         async function commitOrder(_day, ids) {
@@ -280,6 +286,25 @@ try {
     );
     const stationMoved = await dialog.innerText();
     assert.ok(stationMoved.indexOf("Brussels 09:25") > stationMoved.indexOf("Second walk"));
+    await dialog.getByRole("button", { name: /Harbor.*交通起点/ }).click();
+    assert.equal(await dialog.locator('[data-activity-gap="7"]').count(), 0);
+    await dialog.locator('[data-activity-gap="1"]').click();
+    await page.waitForFunction(
+      () => document.querySelector('[role="dialog"]').getAttribute("aria-busy") === "true",
+    );
+    await page.evaluate(() => window.completeOrder());
+    await dialog.getByRole("button", { name: /Island.*交通终点/ }).click();
+    assert.equal(await dialog.locator('[data-activity-gap="1"]').count(), 0);
+    await page.keyboard.press("Home");
+    await dialog.locator('[data-activity-gap="3"]').click();
+    await page.waitForFunction(
+      () => document.querySelector('[role="dialog"]').getAttribute("aria-busy") === "true",
+    );
+    await page.evaluate(() => window.completeOrder());
+    await dialog.getByRole("button", { name: /Island.*交通终点/ }).waitFor();
+    const reordered = await dialog.innerText();
+    assert.ok(reordered.indexOf("Harbor") < reordered.indexOf("Island"));
+    assert.ok(reordered.indexOf("Island") < reordered.indexOf("Second walk"));
     await page.keyboard.press("Escape");
     await dialog.waitFor({ state: "hidden" });
     assert.ok(

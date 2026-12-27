@@ -33,6 +33,7 @@ export function isMatrixVisibleItem(item: Pick<ItineraryItem, "details">): boole
 }
 
 export function endpointLabel(role: FlightEndpointRole, mode?: unknown) {
+  if (mode === "transport") return role === "departure" ? "Transport start" : "Transport end";
   if (mode === "train") return role === "departure" ? "Train departure" : "Train arrival";
   return role === "departure" ? "Flight departure" : "Flight arrival";
 }

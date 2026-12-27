@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 
 import { isItineraryConflict } from "@/features/itinerary/query-cache";
@@ -52,6 +53,7 @@ export function useDayRouteActions({
 }) {
   const queryClient = useQueryClient();
   const runtime = useRouteTasks(tripId, variantId);
+  const [attempt, setAttempt] = useState(0);
   const task = routeTaskState(runtime?.queue, activeDay?.id ?? "");
 
   async function reloadLatest() {
@@ -72,6 +74,8 @@ export function useDayRouteActions({
 
   async function persistAndCalculate(value: FixedDayRouteDraft | null) {
     if (!activeDay || !value) return;
+    // A repeated click must redisplay even the same offline or dependency error.
+    setAttempt((previous) => previous + 1);
     const itemsById = new Map(stopItems.map((item) => [item.id, item]));
     const routeDraft: DayRouteDraft = {
       dayId: activeDay.id,
@@ -169,6 +173,7 @@ export function useDayRouteActions({
 
   return {
     clearRoute,
+    attempt,
     pending: task.pending,
     failure: task.failure ?? (task.error ? { error: task.error, status: "failed" } : undefined),
     persistAndCalculate,

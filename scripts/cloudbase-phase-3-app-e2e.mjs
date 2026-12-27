@@ -2954,7 +2954,8 @@ async function controlledDataClient(username, password) {
   let client = dataClients.get(username);
   if (client) return client;
   client = initializeLiveClient(loadLiveConfig());
-  await signInSession(client.auth, username, password);
+  const session = await signInSession(client.auth, username, password);
+  client.userId = String(session?.user?.id ?? session?.user?.sub ?? session?.sub ?? "");
   dataClients.set(username, client);
   return client;
 }
@@ -5587,6 +5588,41 @@ async function deleteTripThroughUi(browser, tripId) {
   );
 }
 
+// Recover only a named interrupted run on the disposable target. Match
+// the authenticated owner, generated label and guest marker before deletion.
+async function recoverInterruptedRouteTest() {
+  if (!process.env.PHASE3_INTERRUPTED_RUN_AT) return;
+  const start = Date.parse(process.env.PHASE3_INTERRUPTED_RUN_AT);
+  assert.ok(Number.isFinite(start) && start < Date.now(), "Invalid fixture recovery time");
+  const config = loadLiveConfig();
+  const { db, userId } = await controlledDataClient(userA, config.CLOUDBASE_TEST_USER_A_PASSWORD);
+  assert.ok(userId, "Expected a controlled owner for fixture recovery");
+  const candidates = await controlledData(
+    () =>
+      db
+        .from("trips")
+        .select("id,title,guest_draft_id")
+        .eq("owner_id", userId)
+        .like("title", `phase3-app-${String(start).slice(0, 7)}%`),
+    "interrupted route fixture lookup",
+  );
+  const owned = candidates.flatMap(({ id, title, guest_draft_id }) => {
+    const match =
+      /^(phase3-app-(\d{13})-[0-9a-f]+)(-saved-right-after-share| guest guest trip)$/.exec(title);
+    return match &&
+      Math.abs(Number(match[2]) - start) < 30_000 &&
+      Boolean(guest_draft_id) === (match[3] === " guest guest trip")
+      ? [{ id, label: match[1] }]
+      : [];
+  });
+  assert.ok(
+    owned.length <= 2 && new Set(owned.map((row) => row.label)).size <= 1,
+    "Ambiguous interrupted fixture set",
+  );
+  for (const { id } of owned) await cleanupFixture(id);
+  console.log(`Interrupted route fixture cleanup verified: matched=${owned.length}, remaining=0.`);
+}
+
 async function cleanupFixture(tripId) {
   if (!tripId) return { deleted: 0, remaining: 0 };
   const config = loadLiveConfig();
@@ -5798,6 +5834,7 @@ async function run() {
     await clearCookies(browser);
     await login(browser, userA, process.env.CLOUDBASE_TEST_USER_A_PASSWORD);
     await verifyAuthenticatedLandingGuestBoundary(browser);
+    await recoverInterruptedRouteTest();
     guestFixture = createGuestTripFixture("cn", `${runLabel} guest`);
     guestTripId = await verifyCloudBaseGuestImport(guestFixture);
     let names = await cookieNames(browser);

@@ -15,6 +15,8 @@ import { build } from "esbuild";
 import postcss from "postcss";
 import tailwind from "@tailwindcss/postcss";
 import { chromium } from "playwright";
+import { buildRouteConfigSignature } from "../src/features/routes/signatures.ts";
+import { resolveRouteCalculationConfig } from "../src/features/routes/plan-config.ts";
 
 const bundle = await build({
   entryPoints: ["scripts/fixtures/nonblocking/editor-fixture.jsx"],
@@ -728,7 +730,10 @@ const server = createServer(async (request, response) => {
         version: (before.calculation?.version ?? 0) + 1,
         computed_at: new Date().toISOString(),
         calculatedLegs: [],
-        config_signature: "fixture",
+        config_signature: buildRouteConfigSignature(
+          resolveRouteCalculationConfig(currentWorkspace, before).config,
+          "google",
+        ),
         provider_schema_version: "routes-v1",
         total_distance_meters: 100,
         total_duration_seconds: 10,
@@ -925,6 +930,18 @@ const server = createServer(async (request, response) => {
         details: input.details || {},
         version: (previous?.version || 0) + itemVersionIncrement,
       };
+      if (input.placeSnapshot) {
+        saved.place_id = randomUUID();
+        saved.place = { ...input.placeSnapshot, id: saved.place_id };
+        for (const plan of currentWorkspace.routePlans.filter((plan) =>
+          plan.stops.some((stop) => stop.item_id === saved.id),
+        ))
+          plan.calculation = {
+            config_signature: "stale-place",
+            calculatedLegs: [],
+            version: (plan.calculation?.version ?? 0) + 1,
+          };
+      }
       target.items = [...target.items.filter((item) => item.id !== saved.id), saved];
       if (input.orderedItemIds)
         target.items = target.items.map((item) => ({
@@ -1091,6 +1108,40 @@ const routePlaces = () =>
       provider_place_id: item.id,
     };
   });
+const changeRoutePlace = async (page, longitude) => {
+  await page.evaluate((longitude) => {
+    const workspace = window.__runtime.project();
+    const day = workspace.days[0];
+    const item = day.items.find(({ id }) => id === window.__dayRoute.stopItems[0].id);
+    window.__runtime.accept({
+      kind: "update",
+      input: {
+        tripId: workspace.variant.trip_id,
+        variantId: workspace.variant.id,
+        dayId: day.id,
+        id: item.id,
+        type: item.type,
+        title: item.title,
+        details: {},
+        expectedItemsVersion: day.items_version,
+        expectedVersion: item.version,
+        placeSnapshot: {
+          provider: "google",
+          providerPlaceId: "new-station",
+          displayName: "New station",
+          coordinateSystem: "wgs84",
+          latitude: 43.25,
+          longitude,
+        },
+        operationId: crypto.randomUUID(),
+      },
+    });
+  }, longitude);
+  await page.waitForFunction(
+    (longitude) => window.__dayRoute.stopItems.some((item) => item.place?.longitude === longitude),
+    longitude,
+  );
+};
 const routesReady = async (page) => {
   await page.getByRole("button", { name: "Toggle routes fixture", exact: true }).click();
   await page.waitForFunction(() => window.__routes);
@@ -1775,6 +1826,200 @@ try {
       assert.match(await page.locator("[data-plan-list]").textContent(), /Successful Plan B/);
     },
     secondPlan,
+  );
+  await scenario(
+    "day route with too few locations opens stop selection without sending an invalid calculation",
+    async (page) => {
+      await routesReady(page);
+      const panel = page.locator("[data-day-panel]");
+      assert.equal(await panel.getByRole("button", { name: "Edit route", exact: true }).count(), 0);
+      await panel.getByRole("button", { name: "Compute route" }).click();
+      await panel.getByRole("button", { name: "Save & calculate" }).waitFor({ timeout: 3000 });
+      assert.equal(
+        await panel.getByRole("button", { name: "Save & calculate" }).isDisabled(),
+        true,
+      );
+      assert.equal(
+        calls.some(({ kind }) => kind === "calculate-route" || kind === "save-route"),
+        false,
+      );
+    },
+    () => {
+      routePlaces();
+      workspace.days[0].items[1].place = null;
+      workspace.days[0].items[1].place_id = null;
+    },
+  );
+  await scenario(
+    "day route acceptance clears only submitted drafts and no longer reports unsynced data",
+    async (page) => {
+      await routesReady(page);
+      const panel = page.locator("[data-day-panel]");
+      await panel.getByRole("button", { name: "Compute route" }).click();
+      await routesSynced(page);
+      const dirty = () =>
+        page.evaluate(() =>
+          Object.keys(localStorage)
+            .filter(
+              (key) =>
+                key.startsWith("trip-planner:editing:v1:") && key.endsWith('"routes","days"]'),
+            )
+            .some((key) => JSON.parse(localStorage.getItem(key)).dirty),
+        );
+      assert.equal(await dirty(), false, "a calculation with no draft must leave no unsynced data");
+      await panel.getByRole("button", { name: "Edit route", exact: true }).click();
+      assert.equal(await dirty(), false, "opening a saved route should not count as an edit");
+      await page.getByRole("button", { name: "Day walk", exact: true }).click();
+      assert.equal(await dirty(), true);
+      await page.getByRole("button", { name: "Calculate day", exact: true }).click();
+      await routesSynced(page);
+      assert.equal(await dirty(), false, "submitted day route must be clean");
+      assert.equal(workspace.routePlans[0].legs[0].mode, "walk");
+    },
+    routePlaces,
+  );
+  await scenario(
+    "day route restores older storage without losing another day's unsaved changes",
+    async (page) => {
+      const { id, trip_id } = workspace.variant;
+      const key =
+        "trip-planner:editing:v1:" +
+        JSON.stringify(["global", "e2e-account-A", trip_id, "routes", "days"]);
+      const other = {
+        [id + ":" + workspace.days[1].id]: { itemIds: [randomUUID()], legModes: [] },
+      };
+      const drafts = { ...other, [id + ":" + workspace.days[0].id]: null };
+      await page.evaluate(
+        ({ key, drafts }) =>
+          localStorage.setItem(
+            key,
+            JSON.stringify({
+              schema: 1,
+              revision: 1,
+              dirty: true,
+              values: { drafts },
+            }),
+          ),
+        { key, drafts },
+      );
+      await routesReady(page);
+      const panel = page.locator("[data-day-panel]");
+      await panel.getByRole("button", { name: "Compute route" }).click();
+      await routesSynced(page);
+      const current = await page.evaluate((key) => JSON.parse(localStorage.getItem(key)), key);
+      assert.deepEqual(current.values.drafts, other);
+      assert.equal(current.dirty, true);
+    },
+    routePlaces,
+  );
+  await scenario(
+    "day route replaces an unsent request after an offline place change and displays repeated feedback",
+    async (page, context) => {
+      await routesReady(page);
+      const panel = page.locator("[data-day-panel]");
+      const compute = panel.getByRole("button", { name: "Compute route" });
+      await context.setOffline(true);
+      await page.waitForFunction(() => !navigator.onLine);
+      await compute.click();
+      const waiting = panel.getByText(/will continue when you are online/);
+      await waiting.waitFor({ timeout: 3000 });
+      await panel.getByRole("button", { name: "Dismiss message" }).click();
+      await compute.click();
+      await waiting.waitFor({ timeout: 3000 });
+      await changeRoutePlace(page, 142.5);
+      await compute.click();
+      assert.equal(await page.evaluate(() => window.__routes.queue.operations.length), 1);
+      assert.equal(
+        await page.evaluate(() => window.__routes.queue.operations[0].dependsOn.length),
+        1,
+      );
+      await context.setOffline(false);
+      await synced(page);
+      await routesSynced(page);
+      assert.deepEqual(
+        calls
+          .filter(({ kind }) => ["update", "save-route", "calculate-route"].includes(kind))
+          .map(({ kind }) => kind),
+        ["update", "save-route", "calculate-route"],
+      );
+      const request = calls.find(({ kind }) => kind === "calculate-route");
+      assert.match(request.input.expectedInputSnapshot, /142\.5000000/);
+      assert.equal(workspace.routePlans[0].version, 1);
+      assert.equal(workspace.routePlans[0].day_id, workspace.days[0].id);
+    },
+    routePlaces,
+  );
+  await scenario(
+    "day route confirmed place edit retires a failed calculation without replaying a paid request",
+    async (page) => {
+      await routesReady(page);
+      let interrupted;
+      await page.route("**/mock", async (route) => {
+        const call = route.request().postDataJSON();
+        if (call.kind !== "calculate-route" || interrupted) return route.continue();
+        interrupted = call.input;
+        await route.fulfill({ status: 503 });
+      });
+      const compute = page
+        .locator("[data-day-panel]")
+        .getByRole("button", { name: "Compute route" });
+      await compute.click();
+      await page.waitForFunction(() => window.__routes.queue.operations[0]?.status === "failed");
+      await changeRoutePlace(page, 143.75);
+      await synced(page);
+      await routesSynced(page);
+      assert.equal(calls.filter(({ kind }) => kind === "calculate-route").length, 0);
+      await compute.click();
+      await routesSynced(page);
+      const calculated = calls.filter(({ kind }) => kind === "calculate-route");
+      assert.equal(calculated.length, 1);
+      assert.equal(calculated[0].input.expectedVersion, 1);
+      assert.match(calculated[0].input.expectedInputSnapshot, /143\.7500000/);
+    },
+    routePlaces,
+  );
+  await scenario(
+    "day route after a late conflict waits for both edits and computes only the final coordinates",
+    async (page, context) => {
+      await routesReady(page);
+      let interrupted;
+      await page.route("**/mock", async (route) => {
+        const call = route.request().postDataJSON();
+        if (call.kind !== "calculate-route" || interrupted) return route.continue();
+        interrupted = call.input;
+        await route.fulfill({ status: 409 });
+      });
+      const compute = page
+        .locator("[data-day-panel]")
+        .getByRole("button", { name: "Compute route" });
+      await compute.click();
+      await page.waitForFunction(() => window.__routes.queue.operations[0]?.status === "conflict");
+      await context.setOffline(true);
+      await page.waitForFunction(() => !navigator.onLine);
+      await changeRoutePlace(page, 142.25);
+      await changeRoutePlace(page, 142.75);
+      await compute.click();
+      assert.equal(
+        await page.evaluate(() => window.__routes.queue.operations[0].dependsOn.length),
+        2,
+      );
+      await context.setOffline(false);
+      await synced(page);
+      await routesSynced(page);
+      assert.deepEqual(
+        calls
+          .filter(({ kind }) => kind === "update")
+          .map(({ input }) => input.placeSnapshot.longitude),
+        [142.25, 142.75],
+      );
+      const calculated = calls.filter(({ kind }) => kind === "calculate-route");
+      assert.equal(calculated.length, 1);
+      assert.notEqual(calculated[0].input.operationId, interrupted.operationId);
+      assert.match(calculated[0].input.expectedInputSnapshot, /142\.7500000/);
+      assert.doesNotMatch(calculated[0].input.expectedInputSnapshot, /142\.2500000/);
+      assert.equal(workspace.routePlans[0].version, 2);
+    },
+    routePlaces,
   );
   for (const kind of ["day", "overview"]) {
     await scenario(

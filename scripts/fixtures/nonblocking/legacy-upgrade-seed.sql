@@ -22,3 +22,19 @@ BEGIN
   INSERT INTO app_private.nonblocking_upgrade_evidence VALUES ('legacyPayload',payload),
     ('legacyTrip',to_jsonb(public.import_guest_trip_v1('00000000-0000-4000-8000-000000000092',payload,'en')));
 END $seed$;
+
+-- A separate already published journey must gain owner stops on upgrade
+-- without changing its original public card.
+DO $seed$
+DECLARE trip uuid; variant uuid; day uuid; journey uuid:=gen_random_uuid(); token uuid;
+BEGIN
+  trip:=public.create_trip_v3('Existing coach','UTC','USD','en',2,'2026-10-10','2026-10-11',gen_random_uuid());
+  SELECT id INTO variant FROM public.route_variants WHERE trip_id=trip AND is_primary;
+  SELECT id INTO day FROM public.trip_days WHERE variant_id=variant AND day_number=1;
+  INSERT INTO public.itinerary_items(id,trip_id,variant_id,day_id,type,title,details,sort_order)
+    VALUES(journey,trip,variant,day,'transport','Coach','{"mode":"bus","origin":"Harbor","destination":"Station"}',1);
+  token:=(public.create_share_page_v4(variant,(SELECT version FROM public.route_variants WHERE id=variant),gen_random_uuid())->>'publicToken')::uuid;
+  INSERT INTO app_private.nonblocking_upgrade_evidence VALUES
+    ('coach',to_jsonb(journey)),('coachToken',to_jsonb(token)),
+    ('coachCard',public.get_public_share_page_v3(token)#>'{days,0,items}');
+END $seed$;

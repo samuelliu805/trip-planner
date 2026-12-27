@@ -99,12 +99,37 @@ export function enqueueRouteTask(
       void queue.pump();
       return;
     }
-    throw new SyncFailure("Wait for the current route request to finish.");
+    const original = prior[0].intent as unknown as RouteTaskIntent;
+    // A second explicit click after editing a stop replaces an unsent calculation.
+    // A sent request, including one with an uncertain outcome, must keep its wire ID.
+    if (
+      prior.length !== 1 ||
+      original.kind !== "day" ||
+      intent.kind !== "day" ||
+      prior[0].status !== "queued" ||
+      prior[0].attempts !== 0 ||
+      prior[0].wire ||
+      prior[0].ack
+    )
+      throw new SyncFailure("Wait for the current route request to finish.");
+    if (parents.some(failed)) throw new SyncFailure(waiting);
+    intent.input.expectedVersion = original.input.expectedVersion;
+    queue.archiveBranch(prior[0].id);
   }
-  if (parents.some(failed) || (failure && parents.length)) throw new SyncFailure(waiting);
+  if (parents.some(failed)) throw new SyncFailure(waiting);
   if (failure) {
     const original = (failure.wire ?? failure.intent) as unknown as RouteTaskIntent;
-    if (failure.status === "conflict" && intent.kind !== "overview")
+    // A saved plan can lose a calculation race to a place edit. A new
+    // explicit request can use that known plan version, with the usual CAS
+    // check and the new place dependencies. A plan conflict still needs reload.
+    const changedDay =
+      original.kind === "day" && intent.kind === "day" && !matchesRequest(original, intent);
+    if (parents.length && !changedDay) throw new SyncFailure(waiting);
+    if (
+      failure.status === "conflict" &&
+      intent.kind !== "overview" &&
+      !(changedDay && saved[failure.id])
+    )
       throw new SyncFailure("Reload the latest route before calculating again.", "conflict");
     if (failure.status === "failed" && matchesRequest(original, intent)) {
       // Older clients could stack identical clicks behind the failed request.

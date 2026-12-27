@@ -17,6 +17,7 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import {
+  activityGapBounds,
   canonicalActivityOrderIds,
   isActivityOrderAnchor,
   orderedDestinationActivities,
@@ -61,7 +62,20 @@ export function ArrangeActivitiesSheet({
     initialMovingItemId && movingItemId === initialMovingItemId,
   );
   const currentGapIndex = movingItem ? ordered.findIndex(({ id }) => id === movingItem.id) : 0;
-  const gapCount = remaining.filter(({ type }) => type !== "hotel").length + 1;
+  const bounds = movingItem ? activityGapBounds(remaining, movingItem) : null;
+  function insertionGap(index: number) {
+    if (!bounds || index < bounds.first || index > bounds.last) return null;
+    return (
+      <ActivityInsertionGap
+        autoFocus={currentGapIndex === index}
+        bounds={bounds}
+        index={index}
+        pending={pending}
+        onPlace={(gap) => void place(gap)}
+        scrollContainer={scrollContainer}
+      />
+    );
+  }
 
   function finishInitialPlacement(message: string) {
     setMovingItemId(undefined);
@@ -141,7 +155,7 @@ export function ArrangeActivitiesSheet({
                   { day: day?.day_number ?? "" },
                 )
               : t(
-                  "Select an untimed Activity, airport or train station, then click a gap. Use Arrow keys to move between gaps and Enter to place.",
+                  "Select an untimed Activity or a transport start or end, then click a gap. Use Arrow keys to move between gaps and Enter to place.",
                 )}{" "}
             <T
               message={
@@ -197,29 +211,13 @@ export function ArrangeActivitiesSheet({
         <div className="min-h-0 flex-1 overflow-y-auto px-4 py-5" ref={scrollContainer}>
           {movingItem ? (
             <>
-              <ActivityInsertionGap
-                autoFocus={currentGapIndex === 0}
-                gapCount={gapCount}
-                index={0}
-                pending={pending}
-                onPlace={(index) => void place(index)}
-                scrollContainer={scrollContainer}
-              />
+              {insertionGap(0)}
               {remaining.map((item, index) => (
                 <div key={item.id}>
                   <div className="flex min-h-16 items-center rounded-md border bg-background px-3 py-2">
                     <ActivityIdentity item={item} />
                   </div>
-                  {item.type !== "hotel" ? (
-                    <ActivityInsertionGap
-                      autoFocus={currentGapIndex === index + 1}
-                      gapCount={gapCount}
-                      index={index + 1}
-                      pending={pending}
-                      onPlace={(gap) => void place(gap)}
-                      scrollContainer={scrollContainer}
-                    />
-                  ) : null}
+                  {insertionGap(index + 1)}
                 </div>
               ))}
             </>

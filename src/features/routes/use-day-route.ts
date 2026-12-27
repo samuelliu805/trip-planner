@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useDurableFields } from "@/features/editing/use-durable-fields";
 import { useDraftScope } from "@/features/editing/draft-scope";
 import { editingStorageKey } from "@/features/editing/draft-storage";
@@ -41,6 +41,7 @@ export type DayRouteUi = {
   openCreate: () => void;
   openEdit: () => void;
   pending: boolean;
+  attempt: number;
   plan?: DayRoutePlan;
   previousDay?: PlannerDay;
   recalculate: () => Promise<void>;
@@ -62,11 +63,19 @@ export function useDayRoute(
   const local = useDurableFields(editingStorageKey(useDraftScope(tripId, "routes"), "days"), {
     drafts: {} as Record<string, DayRouteEditorDraft | null>,
   });
+  // Older clients left null entries for every accepted calculation. They compare
+  // unequal to the empty baseline and keep reporting an edit after the queue drains.
+  useEffect(() => {
+    if (!local.error && Object.values(local.values.drafts).some((value) => value === null))
+      local.set("drafts", (drafts) =>
+        Object.fromEntries(Object.entries(drafts).filter(([, value]) => value !== null)),
+      );
+  }, [local]);
   const draftKey = `${workspace.variant.id}:${activeDay?.id}`;
-  const [hiddenDraftKey, setHiddenDraftKey] = useState<string>();
+  const [editor, setEditor] = useState<{ key: string; open: boolean }>();
   const [errorState, setErrorState] = useState<{ dayId: string; value: string } | null>(null);
   const [conflictDayId, setConflictDayId] = useState<string>();
-  const rawDraft = hiddenDraftKey === draftKey ? null : (local.values.drafts[draftKey] ?? null);
+  const rawDraft = editor?.key === draftKey && !editor.open ? null : local.values.drafts[draftKey];
   const error = errorState && errorState.dayId === activeDay?.id ? errorState.value : undefined;
   const conflict = conflictDayId === activeDay?.id;
   const plan = workspace.routePlans.find(
@@ -93,7 +102,7 @@ export function useDayRoute(
     () => suggestedDraftLegMode(activeDay?.items ?? []),
     [activeDay?.items],
   );
-  const draft = useMemo(
+  const editedDraft = useMemo(
     () =>
       rawDraft
         ? fixedDayRouteDraft(
@@ -124,23 +133,35 @@ export function useDayRoute(
     [eligibleItems, previousHotel, suggestedMode],
   );
   const computeDraft = synchronized?.draft ?? defaultDraft;
-  const displayDraft = draft ?? synchronized?.draft ?? (plan ? null : defaultDraft);
+  // Opening an editor is not an edit. Persist only changes made by the user.
+  const draft = editedDraft ?? (editor?.key === draftKey && editor.open ? computeDraft : null);
+  const displayDraft = draft ?? computeDraft;
   const variantId = workspace.variant.id;
   function setError(value?: string) {
     setErrorState(value && activeDay ? { dayId: activeDay.id, value } : null);
   }
 
-  function setDraft(value: DayRouteEditorDraft | null) {
-    if (!activeDay) return;
-    setHiddenDraftKey(undefined);
-    local.set("drafts", (drafts) => ({ ...drafts, [draftKey]: value }));
+  function openEditor() {
+    if (requestRouteAccountIfNeeded() || !activeDay) return;
+    setEditor({ key: draftKey, open: true });
+    setError(undefined);
+  }
+
+  function finishDraft() {
+    setEditor({ key: draftKey, open: false });
+    if (!(draftKey in local.getValues().drafts)) return;
+    local.set("drafts", (drafts) => {
+      const next = { ...drafts };
+      delete next[draftKey];
+      return next;
+    });
   }
 
   function updateDraft(updater: (current: DayRouteEditorDraft) => DayRouteEditorDraft) {
-    if (!activeDay) return;
+    if (!activeDay || !draft) return;
     local.set("drafts", (drafts) => ({
       ...drafts,
-      [draftKey]: drafts[draftKey] ? updater(drafts[draftKey]) : null,
+      [draftKey]: updater(drafts[draftKey] ?? draft),
     }));
     setError(undefined);
   }
@@ -220,33 +241,34 @@ export function useDayRoute(
     }));
   }
 
-  const { clearRoute, pending, failure, persistAndCalculate, reloadLatest } = useDayRouteActions({
-    activeDay,
-    actorType: persistence?.actorType ?? "authenticated",
-    plan,
-    previousDay,
-    setConflictDayId,
-    discardDraftIfMatches: (submitted) => {
-      const current = local.getValues().drafts[draftKey];
-      if (
-        !current ||
-        JSON.stringify(
-          fixedDayRouteDraft(
-            current,
-            eligibleItems.map(({ id }) => id),
-            suggestedMode,
-            previousHotel?.id,
-            currentHotel?.id,
-          ),
-        ) === JSON.stringify(submitted)
-      )
-        setDraft(null);
-    },
-    setError,
-    stopItems,
-    tripId,
-    variantId,
-  });
+  const { clearRoute, pending, failure, persistAndCalculate, reloadLatest, attempt } =
+    useDayRouteActions({
+      activeDay,
+      actorType: persistence?.actorType ?? "authenticated",
+      plan,
+      previousDay,
+      setConflictDayId,
+      discardDraftIfMatches: (submitted) => {
+        const current = local.getValues().drafts[draftKey];
+        if (
+          !current ||
+          JSON.stringify(
+            fixedDayRouteDraft(
+              current,
+              eligibleItems.map(({ id }) => id),
+              suggestedMode,
+              previousHotel?.id,
+              currentHotel?.id,
+            ),
+          ) === JSON.stringify(submitted)
+        )
+          finishDraft();
+      },
+      setError,
+      stopItems,
+      tripId,
+      variantId,
+    });
 
   function requestRouteAccountIfNeeded() {
     if (!persistence) return false;
@@ -271,9 +293,10 @@ export function useDayRoute(
 
   return {
     activeDay,
+    attempt,
     addStop,
     cancelEditing: () => {
-      setHiddenDraftKey(draftKey);
+      setEditor({ key: draftKey, open: false });
       setError(undefined);
     },
     canCalculate: canCalculateDayRouteDraft(displayDraft, stopItems),
@@ -293,18 +316,8 @@ export function useDayRoute(
       ? `day-route:${activeDay?.id}:${plan.calculation.computed_at}`
       : undefined,
     hasCalculation: Boolean(plan?.calculation) && status === "current",
-    openCreate: () => {
-      if (requestRouteAccountIfNeeded()) return;
-      setDraft(local.getValues().drafts[draftKey] ?? defaultDraft);
-      setError(undefined);
-    },
-    openEdit: () => {
-      if (requestRouteAccountIfNeeded()) return;
-      if (local.getValues().drafts[draftKey]) setDraft(local.getValues().drafts[draftKey]);
-      else if (plan) setDraft(synchronized?.draft ?? savedDraft(plan));
-      else setDraft(defaultDraft);
-      setError(undefined);
-    },
+    openCreate: openEditor,
+    openEdit: openEditor,
     pending,
     plan,
     previousDay,
